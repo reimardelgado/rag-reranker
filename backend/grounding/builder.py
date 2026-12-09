@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 from copy import deepcopy
+import logging
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -37,6 +38,36 @@ from .validation import (
     serialize_untrusted_evidence,
     validate_grounded_instruction,
 )
+
+
+_logger = logging.getLogger("rag-pro.grounded-image")
+
+
+def _same_claim(value: str) -> str:
+    # Same normalisation the validator applies before comparing claims.
+    return " ".join(value.split()).casefold()
+
+
+def drop_documented_from_forbidden(
+    documented: Sequence[str], forbidden: Sequence[str]
+) -> list[str]:
+    """Remove forbidden additions that repeat a documented fact verbatim.
+
+    Small local models sometimes copy a documented fact into
+    ``forbidden_additions``.  The fact already carries evidence references,
+    so the copy is a contradiction, not a constraint: dropping it adds
+    nothing undocumented, whereas rejecting the whole instruction wastes the
+    request.  Anything that is not an exact copy is left to the validator.
+    """
+
+    facts = {_same_claim(text) for text in documented}
+    kept = [item for item in forbidden if _same_claim(item) not in facts]
+    if len(kept) != len(forbidden):
+        _logger.warning(
+            "[grounded-image] %d prohibido(s) idéntico(s) a un hecho documentado: descartado(s)",
+            len(forbidden) - len(kept),
+        )
+    return kept
 
 
 PROMPT_VERSION = "grounded-image-v1"
@@ -288,7 +319,12 @@ class GroundedInstructionBuilder:
                 ),
                 inferred_elements=tuple(parsed.inferred_elements),
                 uncertainties=tuple(parsed.uncertainties),
-                forbidden_additions=tuple(parsed.forbidden_additions),
+                forbidden_additions=tuple(
+                    drop_documented_from_forbidden(
+                        [fact.text for fact in parsed.documented_facts],
+                        parsed.forbidden_additions,
+                    )
+                ),
                 style=parsed.style or None,
                 view=parsed.view or None,
                 evidence_refs=packet.references,

@@ -203,6 +203,7 @@ deliberado.
 | Ronda 1 del agente más larga que el timeout (modelo pequeño en CPU) | 504 tras `OLLAMA_TIMEOUT_SECONDS` | `OLLAMA_TIMEOUT_SECONDS=600` |
 | El agente entra en bucle y agota los tokens | 502; log `truncated at OLLAMA_MAX_OUTPUT_TOKENS` | `GROUNDED_IMAGE_BUILDER_TEMPERATURE=0`, `OLLAMA_MAX_OUTPUT_TOKENS=2048` (el esquema acotado ya limita la salida) |
 | Pie de imagen en otro idioma | Pie en inglés con `GROUNDED_IMAGE_CAPTION_MODE=model` | Volver a `template` (defecto); el 3B ignora `GROUNDED_IMAGE_CAPTION_LANGUAGE` |
+| El agente copia un hecho documentado en `forbidden_additions` | Antes: «The image instruction failed grounding validation.»; log `instrucción rechazada: Documented facts cannot also be forbidden additions.` | Resuelto: las copias exactas se quitan de los prohibidos antes de validar (log `prohibido(s) idéntico(s) a un hecho documentado`) |
 | Instrucción rechazada por el validador | `INVALID_GROUNDING`; log `[grounded-image] instrucción rechazada: …` | Leer el motivo en el log; con modelos pequeños, aplicar los ajustes de las filas anteriores |
 | Gemini rechaza el esquema de `generate_image` de Open WebUI | `PROVIDER_INCOMPATIBLE` o 4xx | Revisar el esquema; ajustar el adaptador |
 | Mensaje `role=tool` de Open WebUI con forma distinta | `INVALID_TOOL_CALL` en la ronda 2 | Capturar la forma con redacción y ajustar |

@@ -72,3 +72,72 @@ async def test_truncated_structured_output_reports_the_token_cap():
     adapter = _adapter(Recorder(_reply('{"documented_facts": [{"text": "mur', done_reason="length")))
     with pytest.raises(MalformedProviderResponse, match="OLLAMA_MAX_OUTPUT_TOKENS"):
         await _events(adapter, _request(tools=[TOOL], tool_choice=FORCE))
+
+
+# ---------- prohibidos que repiten un hecho documentado ----------
+
+from backend.grounding.builder import INSTRUCTION_TOOL_NAME, drop_documented_from_forbidden
+from backend.grounding.validation import InvalidGroundingError
+from backend.providers.base import (
+    FinishCategory,
+    FinishEvent,
+    FunctionCallEvent,
+    ProviderMetadata,
+)
+
+
+def test_drop_documented_from_forbidden_only_removes_exact_copies(caplog):
+    with caplog.at_level("WARNING", logger="rag-pro.grounded-image"):
+        kept = drop_documented_from_forbidden(
+            ["Muralla de piedra", "Entrada al sur"],
+            ["  muralla   de PIEDRA ", "Vehículos modernos", "Muralla de piedra y torres"],
+        )
+    assert kept == ["Vehículos modernos", "Muralla de piedra y torres"]
+    assert "1 prohibido(s)" in caplog.text
+    assert drop_documented_from_forbidden(["a"], ["b"]) == ["b"]
+
+
+class _OneCall:
+    def __init__(self, arguments):
+        self.arguments = arguments
+
+    async def complete(self, request):
+        yield FunctionCallEvent(index=0, tool_call_id="c1", name=INSTRUCTION_TOOL_NAME, arguments=self.arguments)
+        yield FinishEvent(
+            category=FinishCategory.TOOL_CALLS,
+            native_reason="tool_calls",
+            metadata=ProviderMetadata(provider="test", candidate_count=1),
+        )
+
+
+def _arguments(forbidden):
+    ids = _packet_ids()
+    return {
+        "documented_facts": [
+            {"text": "The western wall used large stone blocks.", "reference_ids": [ids[0]], "text_en": "stone wall"},
+            {"text": "The entrance opened toward the south.", "reference_ids": [ids[1]], "text_en": "south gate"},
+        ],
+        "inferred_elements": ["roof material"],
+        "uncertainties": ["building height"],
+        "forbidden_additions": forbidden,
+        "style": "",
+        "view": "",
+    }
+
+
+@pytest.mark.asyncio
+async def test_build_survives_a_fact_copied_into_forbidden_additions():
+    builder = GroundedInstructionBuilder(
+        _OneCall(_arguments(["The western wall used large stone blocks.", "modern vehicles"])), model="m"
+    )
+    grounding = await builder.build(_packet())
+    assert "modern vehicles" in grounding.canonical_json
+    assert grounding.canonical_json.count("The western wall used large stone blocks.") == 1
+
+
+@pytest.mark.asyncio
+async def test_build_still_rejects_other_invalid_instructions():
+    arguments = _arguments(["modern vehicles"])
+    arguments["documented_facts"][0]["reference_ids"] = ["ref-invented"]
+    with pytest.raises(InvalidGroundingError):
+        await GroundedInstructionBuilder(_OneCall(arguments), model="m").build(_packet())
