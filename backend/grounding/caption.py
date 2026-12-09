@@ -114,3 +114,43 @@ def retrieval_unavailable_message(locale: str = "es") -> str:
         "No puedo generar la imagen ahora: la búsqueda en la documentación no está "
         "disponible. Inténtalo de nuevo en unos minutos."
     )
+
+
+def image_tool_unavailable_message(locale: str = "es") -> str:
+    """The chat did not offer the image tool (the 🖼️ toggle is off)."""
+
+    if locale == "en":
+        return (
+            "To generate images, turn on **Image Generation** (the 🖼️ button "
+            "under the message box) in this chat and ask again. Text questions "
+            "do not need it."
+        )
+    return (
+        "Para generar imágenes, activa **Generación de imágenes** (el botón 🖼️ "
+        "bajo el cuadro de mensaje) en este chat y vuelve a pedirla. Para "
+        "preguntas de texto no hace falta."
+    )
+
+
+def image_access_denied_message(code: str, locale: str = "es") -> str:
+    """The image gate refused the request (permissions or configuration)."""
+
+    if locale == "en":
+        if code == "FORBIDDEN":
+            return (
+                "Your account or this model is not enabled for grounded image "
+                "generation. You can still ask the question as text."
+            )
+        return (
+            "Image generation is not available right now. You can still ask "
+            "the question as text."
+        )
+    if code == "FORBIDDEN":
+        return (
+            "Tu usuario o este modelo no tienen habilitada la generación de "
+            "imágenes fundamentadas. Puedes hacer la pregunta como texto."
+        )
+    return (
+        "La generación de imágenes no está disponible en este momento. Puedes "
+        "hacer la pregunta como texto."
+    )

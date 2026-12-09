@@ -411,6 +411,12 @@ class ChatRoutes:
     openai_chat_completions: Callable
 
 
+def is_internal_task(query: str) -> bool:
+    """Open WebUI background task prompts start with ``### Task:``."""
+
+    return query.lstrip().startswith("### Task:")
+
+
 def build_rag_system_prompt(rag_blocks: list, web_blocks: list | None = None) -> str:
     context = "\n\n".join(rag_blocks)
     prompt = (
@@ -637,7 +643,12 @@ def create_chat_router(
             )
 
         web_items: tuple = ()
-        if (
+        if is_internal_task(query):
+            # Open WebUI background tasks (title, tags, follow-ups) work on the
+            # chat history: no corpus context and no "Fuentes" in the output,
+            # which would otherwise end up inside the chat title.
+            rag_blocks = []
+        elif (
             dependencies.web_search is not None
             and dependencies.retrieve_scored_blocks is not None
         ):

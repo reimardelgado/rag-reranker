@@ -34,9 +34,42 @@ fuente(s) distinta(s) sobre el tema y se necesitan al menos M…». No llama al
 modelo ni al motor de imagen, y la métrica `grounded_image_decisions_total{refused}`
 lo cuenta.
 
+Si el toggle 🖼️ está apagado (`UNSUPPORTED_TOOL`) o el acceso se deniega
+(`FORBIDDEN`, `AUTH_REQUIRED`, `IMAGE_DISABLED`), la respuesta también es un mensaje
+normal en español («Para generar imágenes, activa **Generación de imágenes**…»,
+«Tu usuario o este modelo no tienen habilitada…»); el código queda en el log
+`[grounded-image] acceso denegado: …`.
+
 Si cualquier otro paso falla, el backend devuelve un error acotado (
-`INVALID_GROUNDING`, `UNSUPPORTED_TOOL`, `FORBIDDEN`, `AUTH_REQUIRED`,
-`STATE_EXPIRED`, `DUPLICATE_SUPPRESSED`, etc.) y **nunca** emite una imagen libre.
+`INVALID_GROUNDING`, `STATE_EXPIRED`, `DUPLICATE_SUPPRESSED`, etc.) y **nunca**
+emite una imagen libre.
+
+## Texto por defecto, imagen solo cuando se pide
+
+El backend decide por el mensaje, no por el toggle: solo va a la ruta de imagen
+cuando la petición combina un verbo de creación (*genera, crea, dibuja, haz,
+ilustra, reconstruye, recrea…*) con un sustantivo de imagen (*imagen, ilustración,
+reconstrucción, recreación, representación, visualización…*). Cualquier otra
+pregunta («¿Qué es el oppidum de Giribaile?») se responde solo con texto aunque el
+toggle 🖼️ esté activo. Las tareas internas de Open WebUI (título, etiquetas,
+seguimiento: prompts `### Task:`) van siempre por texto, sin contexto del corpus
+ni lista de fuentes.
+
+Para que el usuario no tenga que activar 🖼️ en cada chat nuevo, dejarlo activo por
+defecto en el modelo (Open WebUI 0.11.4):
+
+1. *Workspace → Models* → editar el modelo (p. ej. `qwen2.5:3b` en el PC,
+   `qwen2.5:14b` en el servidor). Si el modelo viene de la conexión y no aparece,
+   *Admin → Settings → Models* → editar.
+2. En *Capabilities* debe estar marcado **Image Generation**.
+3. En **Default Features** marcar **Image Generation** y guardar.
+4. Usuarios no admin: *Admin → Users → Groups* (o *Default permissions*) →
+   *Features* → **Image Generation** permitido.
+5. Mantener *Function Calling* en **Native** (o *Default*). Con *Legacy* Open WebUI
+   generaría una imagen por su cuenta en cada mensaje.
+
+Se guarda en `meta.defaultFeatureIds` del modelo; cada chat nuevo arranca con 🖼️
+activo. El usuario puede apagarlo en un chat concreto.
 
 ## Fase 0 — Preparación (sin costo)
 
@@ -156,7 +189,8 @@ deliberado.
 |---|---|---|
 | Open WebUI no envía `X-OpenWebUI-Message-Id` | `AUTH_REQUIRED` en cada petición de imagen | `GROUNDED_IMAGE_CORRELATION_SCOPE=chat` |
 | La conexión guardada en la BD de Open WebUI no usa el token | `AUTH_REQUIRED` | Corregir la API key en *Admin → Connections* |
-| Toggle de imagen apagado | `UNSUPPORTED_TOOL` | Activar *Image Generation* en el chat |
+| Toggle de imagen apagado | «Para generar imágenes, activa **Generación de imágenes**…» | Activar 🖼️ en el chat o, mejor, **Default Features → Image Generation** en el modelo (ver arriba) |
+| Tareas internas de Open WebUI tras una imagen (título, seguimiento) | Antes: 409 «Error generating initial chat title» y títulos con «Fuentes» | Resuelto: `### Task:` va siempre por texto, sin corpus ni fuentes |
 | `GROUNDED_IMAGE_TOP_K` demasiado bajo (p. ej. 4) | «No puedo generar una imagen fundamentada…» en temas documentados | `GROUNDED_IMAGE_TOP_K=8` (defecto); 16 si persiste |
 | Corpus con una sola fuente para el tema | «No puedo generar una imagen fundamentada… 1 fuente(s)…» | Ingestar más documentos o reformular |
 | BM25 no construido (`/bm25_status` → `ready: false`) | «No puedo generar una imagen fundamentada…» en temas documentados | `curl -X POST http://localhost:8088/rebuild_bm25` y revisar el log `[BM25]` |

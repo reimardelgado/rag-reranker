@@ -358,3 +358,11 @@ def test_chat_internal_answer_has_no_web_section():
     assert "FUENTES WEB" not in prompts[0]
     assert "Fuentes web" not in content
     assert "[ruiz.pdf p.511]" in content
+
+
+def test_internal_tasks_skip_corpus_web_and_sources():
+    client, prompts = chat_client({"WEB_SEARCH_MODE": "always"}, COVERED)
+    task = "### Task:\nGenerate a title.\n<chat_history>\nUSER: ¿Qué es Giribaile?\n</chat_history>"
+    content = ask(client, task).json()["choices"][0]["message"]["content"]
+    assert content == "respuesta"
+    assert "CONTEXTO" not in prompts[0] and "FUENTES WEB" not in prompts[0]

@@ -309,20 +309,47 @@ async def test_text_requests_keep_legacy_path_when_enabled():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("payload_kwargs", "headers", "status", "code"),
+    ("payload_kwargs", "headers", "expected"),
     [
-        ({"tools": (OTHER_TOOL,)}, _headers(), 409, "UNSUPPORTED_TOOL"),
-        ({}, _headers(token="wrong-token-" + "x" * 30), 401, "AUTH_REQUIRED"),
-        ({}, _headers(user="someone-else"), 403, "FORBIDDEN"),
-        ({}, _headers(message=None), 401, "AUTH_REQUIRED"),
+        ({"tools": (OTHER_TOOL,)}, _headers(), "activa **Generación de imágenes**"),
+        ({}, _headers(token="wrong-token-" + "x" * 30), "no está disponible en este momento"),
+        ({}, _headers(user="someone-else"), "no tienen habilitada la generación"),
+        ({}, _headers(message=None), "no está disponible en este momento"),
     ],
 )
-async def test_access_failures_never_contact_provider(payload_kwargs, headers, status, code):
+async def test_access_failures_never_contact_provider(payload_kwargs, headers, expected):
+    # Refusals are a normal assistant turn in Spanish, never a client error
+    # that Open WebUI would show as a failure.
     app, script, _, _, retrieved, _ = _build()
     response = await _post(app, _round_one(**payload_kwargs), headers)
-    assert response.status_code == status
-    assert response.json()["error"]["code"] == code
+    assert response.status_code == 200, response.text
+    choice = response.json()["choices"][0]
+    assert choice["finish_reason"] == "stop"
+    assert expected in choice["message"]["content"]
+    assert "tool_calls" not in choice["message"] or not choice["message"]["tool_calls"]
     assert script.bodies == [] and retrieved == []
+
+
+@pytest.mark.asyncio
+async def test_internal_tasks_quoting_an_image_request_stay_on_text():
+    # Open WebUI's title/follow-up tasks quote the history ("genera una imagen
+    # ..."), carry no image tool, and must not hit the image route (409).
+    app, script, _, _, retrieved, text_calls = _build()
+    task = (
+        "### Task:\nGenerate a concise title for the chat.\n"
+        "### Chat History:\n<chat_history>\nUSER: genera una imagen del oppidum de Giribaile\n"
+        "</chat_history>"
+    )
+    response = await _post(
+        app,
+        {"model": MODEL, "stream": False, "messages": [{"role": "user", "content": task}]},
+        _headers(),
+    )
+    assert response.status_code == 200, response.text
+    assert script.bodies == [] and len(text_calls) == 1
+    # No corpus context or sources: they would end up in the chat title.
+    assert "CONTEXTO" not in text_calls[0]
+    assert "Fuentes" not in response.json()["choices"][0]["message"]["content"]
 
 
 @pytest.mark.asyncio

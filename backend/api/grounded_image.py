@@ -63,6 +63,8 @@ try:
     from backend.grounding.caption import (
         build_template_caption,
         caption_locale,
+        image_access_denied_message,
+        image_tool_unavailable_message,
         insufficient_evidence_message,
         retrieval_unavailable_message,
     )
@@ -120,6 +122,8 @@ except ImportError:  # pragma: no cover - top-level Docker import compatibility
     from grounding.caption import (
         build_template_caption,
         caption_locale,
+        image_access_denied_message,
+        image_tool_unavailable_message,
         insufficient_evidence_message,
         retrieval_unavailable_message,
     )
@@ -386,7 +390,12 @@ class GroundedImageOrchestrator:
             return ChatRoute.TEXT
         if self._is_image_continuation(request):
             return ChatRoute.IMAGE_CONTINUATION
-        if classify_image_intent(extract_user_query(request.messages)) is ImageIntent.EXPLICIT:
+        query = extract_user_query(request.messages)
+        # Open WebUI background tasks (title, tags, follow-ups) quote the chat
+        # history, which may contain "genera una imagen ..."; they are text.
+        if isinstance(query, str) and query.lstrip().startswith("### Task:"):
+            return ChatRoute.TEXT
+        if classify_image_intent(query) is ImageIntent.EXPLICIT:
             return ChatRoute.IMAGE_START
         return ChatRoute.TEXT
 
@@ -503,8 +512,12 @@ class GroundedImageOrchestrator:
             )
         except ImageAccessDenied as denied:
             self._metrics.increment(CounterMetric.DECISIONS, "denied")
+            _logger.warning("[grounded-image] acceso denegado: %s", denied.code)
             error = _ACCESS_ERRORS.get(denied.code, ImageForbidden)
-            raise error("Grounded image access was denied.") from None
+            raise error(
+                "Grounded image access was denied.",
+                user_message=image_access_denied_message(denied.code, self._locale),
+            ) from None
 
     def _evidence_for(self, query: str) -> EvidencePacket:
         retrieval_query = retrieval_query_for_image(query)
@@ -561,7 +574,12 @@ class GroundedImageOrchestrator:
         started = self._runtime.monotonic()
         self._metrics.increment(CounterMetric.REQUESTS, "image_intent")
 
-        image_tool = self._advertised_image_tool(request)
+        try:
+            image_tool = self._advertised_image_tool(request)
+        except UnsupportedImageTool as error:
+            # The 🖼️ toggle is off: explain it as a normal assistant turn.
+            error.user_message = image_tool_unavailable_message(self._locale)
+            raise
         view = self._trusted_view(headers, request)
         self._authorize(view, request.model)
 
