@@ -17,11 +17,15 @@ consumir el motor de imagen.
    instrucción canónica validada.
 4. **Open WebUI ejecuta su motor de imagen** con sus propias credenciales y
    muestra la imagen. Este es el único paso pago.
-5. Open WebUI devuelve el resultado de la herramienta. El backend responde con un
-   pie de imagen, la etiqueta **«Reconstrucción interpretativa»**, la advertencia
-   *«Los píxeles generados no son evidencia documental.»* y el sidecar de
-   procedencia (fuentes y páginas, hechos documentados, inferidos e inciertos,
-   prohibidos, modelos y hash). Con `GROUNDED_IMAGE_CAPTION_MODE=template`
+5. Open WebUI devuelve el resultado de la herramienta. El backend responde con el
+   pie de imagen. La procedencia (fuentes y páginas, hechos documentados,
+   inferidos e inciertos, prohibidos, modelos y hash) se construye y valida
+   siempre, pero por defecto **no se muestra**
+   (`GROUNDED_IMAGE_PROVENANCE_DISPLAY=hidden`): queda un resumen en el log
+   `[grounded-image] procedencia (oculta en la respuesta): hash=… fuentes=[…]`.
+   Con `full` se añaden además la etiqueta **«Reconstrucción interpretativa»**,
+   la advertencia *«Los píxeles generados no son evidencia documental.»* y el
+   bloque desplegable «Procedencia» con el JSON. Con `GROUNDED_IMAGE_CAPTION_MODE=template`
    (defecto) el pie se arma sin llamar al modelo: lista los hechos documentados con
    su fuente y página, y los aspectos sin documentar. Con `model`, lo redacta el
    modelo de chat. Las etiquetas salen en inglés solo con
@@ -163,8 +167,9 @@ deliberado.
    escribe: *"Genera una imagen de &lt;algo documentado&gt;"*.
 5. Comprueba lo siguiente:
    - Aparece una sola imagen.
-   - El pie lleva "Interpretive reconstruction" y la advertencia.
-   - El sidecar cita fuentes y páginas reales.
+   - El pie describe la reconstrucción y cita fuentes y páginas reales (con
+     `GROUNDED_IMAGE_PROVENANCE_DISPLAY=full`, además la etiqueta, la
+     advertencia y el sidecar).
    - Una petición de texto sigue respondiendo igual que antes.
    - En `/v1/grounded-image/metrics`, `paid_generation.attempted` coincide con
      las imágenes pedidas.

@@ -400,11 +400,8 @@ def web_evidence_blocks(items: Sequence[WebItem]) -> list[str]:
     return [f"[web: {item.title} — {item.url}]\n{item.snippet}" for item in items]
 
 
-def web_sources_section(items: Sequence[WebItem]) -> str:
-    if not items:
-        return ""
-    lines = "\n".join(f"- [{item.title}]({item.url})" for item in items)
-    return f"\n\n**Fuentes web (no verificadas)**\n{lines}"
+def web_source_lines(items: Sequence[WebItem]) -> list[str]:
+    return [f"[{item.title}]({item.url})" for item in items]
 
 
 class WebSearchService:

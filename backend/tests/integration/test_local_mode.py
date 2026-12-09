@@ -91,7 +91,7 @@ class OllamaScript:
         )
 
 
-def _build(prompt_format="canonical_json"):
+def _build(prompt_format="canonical_json", provenance_display="full"):
     script = OllamaScript()
     config = GroundedImageConfig(
         enabled=True,
@@ -105,6 +105,7 @@ def _build(prompt_format="canonical_json"):
         chat_model=MODEL,
         image_model_id="comfyui-sd15",
         prompt_format=prompt_format,
+        provenance_display=provenance_display,
     )
     adapter = OllamaNativeAdapter(client=httpx.AsyncClient(transport=httpx.MockTransport(script)))
     orchestrator = GroundedImageOrchestrator(

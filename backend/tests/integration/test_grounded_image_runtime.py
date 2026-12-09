@@ -237,7 +237,7 @@ def _sse(body):
 async def test_two_round_loop_generates_grounded_tool_call_and_labelled_caption():
     # Model-written caption: exercises the native continuation round-trip.
     app, script, adapter, orchestrator, retrieved, text_calls = _build(
-        _config(caption_mode="model", caption_language="English")
+        _config(caption_mode="model", caption_language="English", provenance_display="full")
     )
     first = _round_one()
 
@@ -387,7 +387,7 @@ async def test_insufficient_evidence_refusal_streams_as_text():
 
 @pytest.mark.asyncio
 async def test_template_caption_lists_validated_facts_without_a_model_call():
-    app, script, adapter, *_ = _build()
+    app, script, adapter, *_ = _build(_config(provenance_display="full"))
     first = _round_one()
     response = await _post(app, first, _headers())
     tool_call = response.json()["choices"][0]["message"]["tool_calls"][0]
@@ -577,3 +577,28 @@ async def test_header_presence_counts_without_retaining_values():
         "service_token_valid": 1,
     }
     assert SERVICE_TOKEN not in repr(presence) and USER not in repr(presence)
+
+
+@pytest.mark.asyncio
+async def test_provenance_is_hidden_by_default_but_logged(caplog):
+    # Default: the reply is the image caption only; the label, disclaimer and
+    # JSON sidecar stay out of the chat, and a summary goes to the log.
+    app, script, adapter, *_ = _build()
+    first = _round_one()
+    response = await _post(app, first, _headers())
+    tool_call = response.json()["choices"][0]["message"]["tool_calls"][0]
+    with caplog.at_level("INFO", logger="rag-pro.grounded-image"):
+        response = await _post(app, _round_two(first, tool_call), _headers())
+    assert response.status_code == 200, response.text
+    content = response.json()["choices"][0]["message"]["content"]
+    assert content.startswith("Reconstrucción interpretativa de **oppidum ibero**")
+    assert "Elementos documentados:" in content
+    spanish = PROVENANCE_LABELS["es"]
+    assert spanish["disclaimer"] not in content
+    assert "<details>" not in content and "```json" not in content
+    assert "procedencia (oculta en la respuesta)" in caplog.text
+
+
+def test_provenance_display_is_validated():
+    with pytest.raises(ConfigurationError):
+        GroundedImageConfig.from_environ({"GROUNDED_IMAGE_PROVENANCE_DISPLAY": "a veces"})

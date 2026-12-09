@@ -37,7 +37,7 @@ try:
     )
     from backend.grounding.provenance import ImageProvenance, render_adjacent_provenance
     from backend.grounding.validation import ValidatedGrounding
-    from backend.web_search import web_evidence_blocks, web_sources_section
+    from backend.web_search import web_evidence_blocks, web_source_lines
 except ImportError:  # Docker runs backend/app.py as top-level ``app``.
     from chat_contracts import (
         ChatCompletionRequest,
@@ -60,7 +60,7 @@ except ImportError:  # Docker runs backend/app.py as top-level ``app``.
     )
     from grounding.provenance import ImageProvenance, render_adjacent_provenance
     from grounding.validation import ValidatedGrounding
-    from web_search import web_evidence_blocks, web_sources_section
+    from web_search import web_evidence_blocks, web_source_lines
 
 
 IMAGE_TOOL_NAME = "generate_image"
@@ -313,6 +313,7 @@ class ImageToolContinuation:
         *,
         limits: ImageToolContinuationLimits | None = None,
         locale: str = "en",
+        show_provenance: bool = True,
     ) -> None:
         if not isinstance(tool_call_id, str) or not tool_call_id.strip():
             raise InvalidImageToolCall("Image continuation requires a tool-call ID.")
@@ -320,6 +321,7 @@ class ImageToolContinuation:
         self._provenance = provenance.model_copy(deep=True)
         self._limits = limits or ImageToolContinuationLimits()
         self._locale = locale
+        self._show_provenance = show_provenance
 
     def continuation_request(
         self, request: ChatCompletionRequest
@@ -371,15 +373,17 @@ class ImageToolContinuation:
         ):
             raise InvalidImageToolCall("Image continuation response sequence is invalid.")
 
+        # Rendered (and size-checked) even when hidden, so an invalid sidecar
+        # still fails closed instead of silently releasing the image.
+        sidecar = render_adjacent_provenance(
+            self._provenance,
+            max_sidecar_chars=self._limits.max_sidecar_chars,
+            locale=self._locale,
+        )
         for event in texts:
             yield event
-        yield TextEvent(
-            render_adjacent_provenance(
-                self._provenance,
-                max_sidecar_chars=self._limits.max_sidecar_chars,
-                locale=self._locale,
-            )
-        )
+        if self._show_provenance:
+            yield TextEvent(sidecar)
         yield finishes[0]
 
 
@@ -402,6 +406,8 @@ class ChatDependencies:
     # the corpus only, add web evidence, or abstain.
     retrieve_scored_blocks: Callable[[str, int], list] | None = None
     web_search: object | None = None
+    # CHAT_SOURCES_DISPLAY: list | collapsed | hidden.
+    sources_display: str = "list"
 
 
 @dataclass(frozen=True)
@@ -409,6 +415,35 @@ class ChatRoutes:
     router: APIRouter
     list_models: Callable
     openai_chat_completions: Callable
+
+
+SOURCES_DISPLAYS = ("list", "collapsed", "hidden")
+
+
+def parse_sources_display(value: str | None) -> str:
+    """``CHAT_SOURCES_DISPLAY``: list (default), collapsed or hidden."""
+
+    display = (value or "list").strip().lower()
+    if display not in SOURCES_DISPLAYS:
+        raise ValueError(
+            f"CHAT_SOURCES_DISPLAY inválido: {value!r} (usa list, collapsed o hidden)"
+        )
+    return display
+
+
+def render_sources_section(title: str, lines: list[str], display: str) -> str:
+    """The sources block appended to an answer, as configured.
+
+    list: always visible; collapsed: a <details> the user opens with a click;
+    hidden: nothing.
+    """
+
+    if not lines or display == "hidden":
+        return ""
+    items = "\n".join("- " + line for line in lines)
+    if display == "collapsed":
+        return f"\n\n<details><summary>{title} ({len(lines)})</summary>\n\n{items}\n\n</details>"
+    return f"\n\n---\n**{title}**\n{items}"
 
 
 def is_internal_task(query: str) -> bool:
@@ -770,19 +805,21 @@ def create_chat_router(
                 detail=f"Error LLM: {type(exc).__name__}: {exc}",
             )
 
-        if rag_blocks:
-            sources, seen_sources = [], set()
-            for block in rag_blocks:
-                if block.startswith("[") and "]" in block:
-                    tag = block.split("]")[0] + "]"
-                    if tag not in seen_sources:
-                        seen_sources.add(tag)
-                        sources.append(tag)
-            if sources:
-                answer_text += "\n\n---\n**Fuentes**\n" + "\n".join(
-                    "- " + source for source in sources
-                )
-        answer_text += web_sources_section(web_items)
+        sources, seen_sources = [], set()
+        for block in rag_blocks:
+            if block.startswith("[") and "]" in block:
+                tag = block.split("]")[0] + "]"
+                if tag not in seen_sources:
+                    seen_sources.add(tag)
+                    sources.append(tag)
+        answer_text += render_sources_section(
+            "Fuentes", sources, dependencies.sources_display
+        )
+        answer_text += render_sources_section(
+            "Fuentes web (no verificadas)",
+            web_source_lines(web_items),
+            dependencies.sources_display,
+        )
 
         return openai_response(req.model, answer_text)
 

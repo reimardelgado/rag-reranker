@@ -294,7 +294,7 @@ def test_admin_requires_valid_token_and_switches_mode():
 
 # ---------- ruta de chat ----------
 
-def chat_client(env, scored):
+def chat_client(env, scored, sources_display="list"):
     svc = service(env)
     prompts = []
 
@@ -315,6 +315,7 @@ def chat_client(env, scored):
         logger=LOGGER,
         retrieve_scored_blocks=lambda query, top_k: scored,
         web_search=svc,
+        sources_display=sources_display,
     )
     app = FastAPI()
     app.include_router(create_chat_router(deps, default_model="m", default_top_k=6).router)
@@ -366,3 +367,30 @@ def test_internal_tasks_skip_corpus_web_and_sources():
     content = ask(client, task).json()["choices"][0]["message"]["content"]
     assert content == "respuesta"
     assert "CONTEXTO" not in prompts[0] and "FUENTES WEB" not in prompts[0]
+
+
+
+# ---------- visualización de las fuentes ----------
+
+@pytest.mark.parametrize("display", ["list", "collapsed", "hidden"])
+def test_sources_display(display):
+    client, _ = chat_client({}, NOT_COVERED, sources_display=display)
+    content = ask(client, "¿Qué es la Torre Eiffel?").json()["choices"][0]["message"]["content"]
+    if display == "list":
+        assert "**Fuentes**\n- [ruiz.pdf p.12]" in content
+        assert "**Fuentes web (no verificadas)**" in content
+    elif display == "collapsed":
+        assert "<details><summary>Fuentes (1)</summary>" in content
+        assert "<details><summary>Fuentes web (no verificadas) (2)</summary>" in content
+        assert "**Fuentes**" not in content
+    else:
+        assert content == "respuesta"
+
+
+def test_sources_display_is_validated():
+    from backend.api.chat import parse_sources_display
+
+    assert parse_sources_display(None) == "list"
+    assert parse_sources_display(" Collapsed ") == "collapsed"
+    with pytest.raises(ValueError):
+        parse_sources_display("siempre")

@@ -481,6 +481,9 @@ curl -X POST http://localhost:8088/retrieve_hybrid \
 | POST | `/rebuild_bm25` | Reconstruir índice BM25 |
 | GET | `/bm25_status` | Estado del índice BM25 |
 
+Las fuentes al final de cada respuesta se muestran según `CHAT_SOURCES_DISPLAY`:
+`list` (visibles, defecto), `collapsed` (desplegable) o `hidden`.
+
 La ruta de chat (`/v1/chat/completions`) evalúa además si el corpus interno
 basta para responder (`WEB_SEARCH_MODE`, por defecto `fallback`). Por defecto
 solo deja la decisión en el log (`[web-gate]`); con

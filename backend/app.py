@@ -33,6 +33,7 @@ try:
         create_chat_router,
         extract_user_query as _extract_user_query,
         openai_response as _openai_response,
+        parse_sources_display,
     )
 except ImportError:  # Docker runs this module as top-level ``app``.
     import retrieval as retrieval_core
@@ -47,6 +48,7 @@ except ImportError:  # Docker runs this module as top-level ``app``.
         create_chat_router,
         extract_user_query as _extract_user_query,
         openai_response as _openai_response,
+        parse_sources_display,
     )
 
 # ---- Chroma ----
@@ -748,6 +750,10 @@ def _retrieve_chat_scored(query: str, top_k: int) -> list:
     )
 
 
+# Cómo se muestran las fuentes al final de cada respuesta de chat:
+# list (visibles, por defecto) | collapsed (desplegable) | hidden (no se muestran).
+CHAT_SOURCES_DISPLAY = parse_sources_display(os.getenv("CHAT_SOURCES_DISPLAY"))
+
 # Puerta "interno primero" + búsqueda web (WEB_SEARCH_*). Por defecto en sombra:
 # solo registra la decisión en el log y no cambia las respuestas.
 web_search_service = web_search.build_service(os.environ, logger)
@@ -782,6 +788,7 @@ chat_routes = create_chat_router(
         image_orchestrator=image_orchestrator,
         retrieve_scored_blocks=lambda query, top_k: _retrieve_chat_scored(query, top_k),
         web_search=web_search_service,
+        sources_display=CHAT_SOURCES_DISPLAY,
     ),
     default_model=DEFAULT_CHAT_MODEL,
     default_top_k=DEFAULT_TOP_K,

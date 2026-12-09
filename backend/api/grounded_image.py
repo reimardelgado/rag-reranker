@@ -766,7 +766,17 @@ class GroundedImageOrchestrator:
             self._metrics.increment(CounterMetric.CORRELATION, "mismatch")
             raise ImageStateExpired("Image request state is unusable.") from None
 
-        continuation = ImageToolContinuation(tool_call_id, provenance, locale=self._locale)
+        show_provenance = self._config.provenance_display == "full"
+        continuation = ImageToolContinuation(
+            tool_call_id, provenance, locale=self._locale, show_provenance=show_provenance
+        )
+        if not show_provenance:
+            # Hidden from the reply, kept for traceability.
+            _logger.info(
+                "[grounded-image] procedencia (oculta en la respuesta): hash=%s fuentes=%s",
+                provenance.prompt_hash[:16],
+                [f"{ref.source} p.{ref.page}" for ref in provenance.references],
+            )
         validated = continuation.continuation_request(request)
         self._metrics.increment(CounterMetric.CORRELATION, "resolved")
 
