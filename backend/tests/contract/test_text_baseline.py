@@ -87,10 +87,26 @@ async def test_models_response_keeps_openai_list_shape(app_module, monkeypatch):
     assert all({"id", "object", "owned_by", "created"} <= model.keys() for model in payload["data"])
 
 
+@pytest.fixture
+def app_module_listing_sources(monkeypatch, request):
+    monkeypatch.setenv("CHAT_SOURCES_DISPLAY", "list")
+    return request.getfixturevalue("app_module")
+
+
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("module_fixture", "expected_content"),
+    [
+        # CHAT_SOURCES_DISPLAY=list keeps the historical "Fuentes" block.
+        ("app_module_listing_sources", "Respuesta textual\n\n---\n**Fuentes**\n- [fuente.pdf p.7]"),
+        # Default (hidden): the answer alone.
+        ("app_module", "Respuesta textual"),
+    ],
+)
 async def test_text_chat_keeps_rag_sources_and_openai_response_shape(
-    app_module, monkeypatch
+    module_fixture, expected_content, monkeypatch, request
 ):
+    app_module = request.getfixturevalue(module_fixture)
     class EncodedBatch:
         def tolist(self):
             return [[0.1, 0.2]]
@@ -144,7 +160,7 @@ async def test_text_chat_keeps_rag_sources_and_openai_response_shape(
             "index": 0,
             "message": {
                 "role": "assistant",
-                "content": "Respuesta textual\n\n---\n**Fuentes**\n- [fuente.pdf p.7]",
+                "content": expected_content,
             },
             "finish_reason": "stop",
         }

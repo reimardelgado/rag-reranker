@@ -123,7 +123,7 @@ Con `WEB_SEARCH_GATE_SHADOW=false` la decisión se aplica en cada turno de chat:
 | Decisión | Qué recibe el usuario |
 |---|---|
 | Corpus basta | Respuesta con el corpus, como siempre |
-| Web (fallback, `always` o "busca en internet…") | Respuesta con el corpus + resultados web en una sección aparte del prompt, marcada como NO VERIFICADA (el corpus manda si se contradicen); al final, **Fuentes web (no verificadas)** con los enlaces |
+| Web (fallback, `always` o "busca en internet…") | Respuesta con el corpus + resultados web en una sección aparte del prompt, marcada como NO VERIFICADA (el corpus manda si se contradicen); al final, **Fuentes web (no verificadas)** con los enlaces si `CHAT_SOURCES_DISPLAY` es `list` o `collapsed` (por defecto `hidden`) |
 | Abstención | Mensaje fijo en español, sin llamar al modelo |
 
 Si la web no puede ayudar (sin proveedor, presupuesto agotado, disyuntor
@@ -182,9 +182,9 @@ fuera de pruebas.**
 - Observado: el 3B atribuyó a "fuentes web no verificadas" un dato que sacó de
   su propio conocimiento (los resultados simulados no lo decían). Con modelos
   pequeños la atribución no es fiable; revisarlo con el proveedor real.
-- La lista **Fuentes** del corpus sigue saliendo aunque el corpus no cubriera
-  la pregunta (comportamiento previo). A valorar: ocultarla cuando la puerta
-  dice que el corpus no basta.
+- La lista **Fuentes** del corpus salía aunque el corpus no cubriera la
+  pregunta. Desde el 9-dic las fuentes están ocultas por defecto
+  (`CHAT_SOURCES_DISPLAY=hidden`).
 
 ### Añadir un proveedor real
 

@@ -406,8 +406,8 @@ class ChatDependencies:
     # the corpus only, add web evidence, or abstain.
     retrieve_scored_blocks: Callable[[str, int], list] | None = None
     web_search: object | None = None
-    # CHAT_SOURCES_DISPLAY: list | collapsed | hidden.
-    sources_display: str = "list"
+    # CHAT_SOURCES_DISPLAY: hidden (default) | list | collapsed.
+    sources_display: str = "hidden"
 
 
 @dataclass(frozen=True)
@@ -421,9 +421,9 @@ SOURCES_DISPLAYS = ("list", "collapsed", "hidden")
 
 
 def parse_sources_display(value: str | None) -> str:
-    """``CHAT_SOURCES_DISPLAY``: list (default), collapsed or hidden."""
+    """``CHAT_SOURCES_DISPLAY``: hidden (default), list or collapsed."""
 
-    display = (value or "list").strip().lower()
+    display = (value or "hidden").strip().lower()
     if display not in SOURCES_DISPLAYS:
         raise ValueError(
             f"CHAT_SOURCES_DISPLAY inválido: {value!r} (usa list, collapsed o hidden)"

@@ -390,7 +390,8 @@ def test_sources_display(display):
 def test_sources_display_is_validated():
     from backend.api.chat import parse_sources_display
 
-    assert parse_sources_display(None) == "list"
+    assert parse_sources_display(None) == "hidden"
+    assert parse_sources_display("") == "hidden"
     assert parse_sources_display(" Collapsed ") == "collapsed"
     with pytest.raises(ValueError):
         parse_sources_display("siempre")

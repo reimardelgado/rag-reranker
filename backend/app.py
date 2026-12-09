@@ -751,7 +751,7 @@ def _retrieve_chat_scored(query: str, top_k: int) -> list:
 
 
 # Cómo se muestran las fuentes al final de cada respuesta de chat:
-# list (visibles, por defecto) | collapsed (desplegable) | hidden (no se muestran).
+# hidden (no se muestran, por defecto) | list (visibles) | collapsed (desplegable).
 CHAT_SOURCES_DISPLAY = parse_sources_display(os.getenv("CHAT_SOURCES_DISPLAY"))
 
 # Puerta "interno primero" + búsqueda web (WEB_SEARCH_*). Por defecto en sombra:
