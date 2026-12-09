@@ -19,7 +19,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path,
+    # Vacío = el repositorio que contiene este script.
+    [string]$Repo = "",
     [string]$Rama = "dev",
     [string]$ComfyUIPath = "E:\ComfyUI\ComfyUI_windows_portable",
     [switch]$SinGpu,
@@ -33,6 +34,9 @@ param(
 # Continue: git y docker escriben progreso en stderr aunque vayan bien; los
 # fallos se detectan con $LASTEXITCODE y con -ErrorAction Stop en los cmdlets.
 $ErrorActionPreference = "Continue"
+# $PSScriptRoot llega vacío en los valores por defecto de param() en PowerShell 5.1.
+$aqui = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $Repo) { $Repo = (Resolve-Path (Join-Path $aqui "..\..")).Path }
 $inicio = Get-Date
 $logDir = Join-Path $Repo "logs"
 New-Item -ItemType Directory -Force -Path $logDir -ErrorAction Stop | Out-Null
@@ -179,7 +183,7 @@ if ($SinComfyUI) {
         Start-ScheduledTask -TaskName "RAG-ComfyUI"
     } else {
         Write-Aviso "No existe la tarea RAG-ComfyUI (instalar-tarea-comfyui.bat); se arranca en una ventana aparte."
-        $iniciar = Join-Path $PSScriptRoot "iniciar-comfyui.ps1"
+        $iniciar = Join-Path $aqui "iniciar-comfyui.ps1"
         Start-Process powershell.exe -ArgumentList @(
             "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$iniciar`"",
             "-ComfyUIPath", "`"$ComfyUIPath`"", "-Puerto", $PuertoComfyUI
