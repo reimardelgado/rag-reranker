@@ -37,7 +37,7 @@ if (-not (Test-Path (Join-Path $ComfyUIPath "python_embeded\python.exe"))) {
     exit 1
 }
 
-$script = Join-Path $PSScriptRoot "iniciar-comfyui.ps1"
+$script = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "iniciar-comfyui.ps1"
 $argumentos = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`" -ComfyUIPath `"$ComfyUIPath`" -Puerto $Puerto"
 if ($ArgumentosExtra) { $argumentos += " -ArgumentosExtra `"$ArgumentosExtra`"" }
 
