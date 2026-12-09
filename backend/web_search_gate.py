@@ -170,6 +170,15 @@ _QUESTION_WORDS = frozenset(
         "tratan", "sabe", "saber", "conocer", "quiero", "please",
     }
 )
+# Greeting and courtesy words: they can precede a real question ("hola, ¿qué
+# es Giribaile?") but never name its subject.
+_COURTESY_WORDS = frozenset(
+    {
+        "hola", "holi", "buenas", "buenos", "saludos", "hey", "ey", "hi",
+        "hello", "gracias", "thanks", "thank", "ok", "okay", "vale", "perfecto",
+        "genial", "adios", "chao", "bye", "porfa", "porfavor", "favor",
+    }
+)
 _TOKEN = re.compile(r"[^\W_]+", re.UNICODE)
 
 
@@ -195,7 +204,7 @@ def question_terms(query: str) -> tuple[str, ...]:
 
     terms: list[str] = []
     for token in _TOKEN.findall(_fold(query)):
-        if token in _QUESTION_WORDS or token in _STOPWORDS:
+        if token in _QUESTION_WORDS or token in _STOPWORDS or token in _COURTESY_WORDS:
             continue
         if len(token) < 3 and not token.isdigit():
             continue
@@ -280,6 +289,33 @@ def is_internal_task(query: str) -> bool:
     return query.lstrip().startswith("### Task:")
 
 
+# Words that make up greetings, thanks and acknowledgements.  A message made
+# only of these words is small talk: it never needs evidence, so it must not
+# trigger a (paid) web search.
+_SMALL_TALK_WORDS = frozenset(
+    {
+        "hola", "holi", "buenas", "buenos", "buen", "dia", "dias", "tarde",
+        "tardes", "noche", "noches", "saludos", "hey", "ey", "hi", "hello",
+        "gracias", "muchas", "mil", "thanks", "thank", "you", "ok", "okay",
+        "vale", "perfecto", "genial", "estupendo", "excelente", "bien", "muy",
+        "si", "no", "claro", "entendido", "de", "acuerdo", "nada", "adios",
+        "chao", "hasta", "luego", "pronto", "manana", "bye", "que", "tal",
+        "como", "estas", "esta", "va", "todo", "usted", "y", "tu", "a",
+    }
+)
+_SMALL_TALK_MAX_WORDS = 6
+
+
+def is_small_talk(query: str) -> bool:
+    """Greetings, thanks or acknowledgements with no question content."""
+
+    tokens = _TOKEN.findall(_fold(query))
+    return (
+        0 < len(tokens) <= _SMALL_TALK_MAX_WORDS
+        and all(token in _SMALL_TALK_WORDS for token in tokens)
+    )
+
+
 def observe_in_shadow(
     query: str,
     scored_blocks: Sequence[ScoredBlock],
@@ -289,6 +325,9 @@ def observe_in_shadow(
     """Assess and log the decision without affecting the response."""
 
     if is_internal_task(query):
+        return None
+    if is_small_talk(query):
+        logger.info("[web-gate] sombra modo=%s: conversacional, no se evalúa", config.mode.value)
         return None
     try:
         decision = assess_sufficiency(query, scored_blocks, config)

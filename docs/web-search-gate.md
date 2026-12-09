@@ -37,7 +37,11 @@ recibe el modelo):
 
 Si no hay puntajes (reranker desactivado o con error) se usa solo la cobertura y
 el motivo lo indica (`suficiente_sin_puntaje`). Las tareas internas de Open
-WebUI (`### Task:`) no se evalúan.
+WebUI (`### Task:`) no se evalúan. Tampoco los mensajes conversacionales:
+hasta 6 palabras formadas solo por saludos, agradecimientos o asentimientos
+("hola", "buenos días", "¿qué tal?", "muchas gracias", "vale, perfecto"). Se
+registran como `conversacional, no se evalúa` y nunca generan una búsqueda. Si
+el mensaje trae una pregunta ("hola, ¿qué es Giribaile?"), se evalúa normal.
 
 | Modo | Corpus basta | Corpus no basta |
 |---|---|---|
@@ -91,8 +95,8 @@ mucho el corpus.
 Prueba en vivo (9-dic, ruta `/v1/chat/completions`): "¿Dónde estaba Iltiraka?"
 → `solo corpus interno` (3 bloques de apoyo); "¿Qué es la Torre Eiffel?" →
 `habría buscado fuera` (`tema_no_cubierto`, falta `eiffel`). Un saludo ("hola")
-también da `habría buscado fuera`: antes de la fase 2 hay que excluir los
-mensajes conversacionales para no pagar búsquedas por ellos.
+daba `habría buscado fuera`; ahora los mensajes conversacionales se excluyen
+(ver abajo).
 
 ### Cómo recalibrar
 

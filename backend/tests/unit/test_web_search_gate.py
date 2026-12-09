@@ -5,6 +5,7 @@ import pytest
 from backend import retrieval
 from backend.web_search_gate import (
     GateAction,
+    is_small_talk,
     ScoredBlock,
     WebSearchConfigError,
     WebSearchGateConfig,
@@ -228,3 +229,35 @@ def test_scored_chat_retrieval_returns_empty_on_failure():
         )
         == []
     )
+
+
+# ---------- mensajes conversacionales ----------
+
+@pytest.mark.parametrize(
+    "query",
+    ["hola", "¡Hola!", "Buenos días", "buenas tardes", "¿Qué tal?", "hola, ¿cómo estás?",
+     "Muchas gracias", "ok", "Vale, perfecto", "adiós, hasta luego", "thanks"],
+)
+def test_small_talk_is_recognised(query):
+    assert is_small_talk(query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["hola, ¿qué es Giribaile?", "gracias, ¿y dónde estaba Iltiraka?", "Giribaile",
+     "¿Qué es la Torre Eiffel?", "", "?"],
+)
+def test_questions_are_not_small_talk(query):
+    assert not is_small_talk(query)
+
+
+def test_courtesy_words_are_not_subject_terms():
+    assert question_terms("Hola, ¿qué es Giribaile? Gracias") == ("giribail",)
+
+
+def test_shadow_skips_small_talk(caplog):
+    logger = logging.getLogger("test-web-gate")
+    with caplog.at_level(logging.INFO, logger="test-web-gate"):
+        assert observe_in_shadow("¡Hola!", [], WebSearchGateConfig(), logger) is None
+    assert "conversacional" in caplog.records[0].getMessage()
+    assert "habría buscado fuera" not in caplog.text
