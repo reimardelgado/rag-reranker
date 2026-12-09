@@ -1,0 +1,27 @@
+{
+  "_comentario": "Set de calibración de la puerta de suficiencia (fase 1). label: in = el corpus debería bastar; out = fuera del corpus; borde = dudosa (se muestra, no cuenta en la métrica).",
+  "preguntas": [
+    {"label": "in", "query": "definiciones y las funciones del oppidum", "nota": "consulta 30-nov"},
+    {"label": "in", "query": "¿Cómo se refleja la organización social en la distribución de los espacios dentro del oppidum?", "nota": "consulta 30-nov"},
+    {"label": "in", "query": "Centro de poder y de nucleación de la población, con Puente Tablas, Cástulo e Iltiraka", "nota": "consulta 30-nov"},
+    {"label": "in", "query": "Periodización en cuatro fases según la historiografía de Ruiz y Molinos", "nota": "consulta 30-nov"},
+    {"label": "in", "query": "¿Qué es el oppidum de Giribaile?"},
+    {"label": "in", "query": "¿Dónde estaba Iltiraka?", "nota": "corpus: Úbeda la Vieja"},
+    {"label": "in", "query": "¿Cuándo fue destruida Iliturgi?", "nota": "corpus: 206 a.n.e., 2.ª guerra púnica"},
+    {"label": "in", "query": "¿Qué fue la batalla de Baecula?"},
+    {"label": "in", "query": "¿Qué es el santuario de la Puerta del Sol de Puente Tablas?"},
+    {"label": "in", "query": "¿Quiénes eran los príncipes iberos?"},
+    {"label": "in", "query": "¿Qué importancia tuvo Cástulo?"},
+    {"label": "in", "query": "¿Qué productos agrícolas se documentan en Puente Tablas?"},
+    {"label": "out", "query": "¿Qué es la Torre Eiffel?"},
+    {"label": "out", "query": "¿Cuál es la capital de Australia?"},
+    {"label": "out", "query": "¿Cómo funciona la fotosíntesis?"},
+    {"label": "out", "query": "¿Quién ganó el mundial de fútbol de 2022?"},
+    {"label": "out", "query": "Receta de paella valenciana"},
+    {"label": "out", "query": "¿Qué es Machu Picchu?"},
+    {"label": "out", "query": "¿Qué dice la tesis doctoral de C. Castuera sobre los oppida?", "nota": "no hallada en el corpus (informe 15)"},
+    {"label": "borde", "query": "¿Cuándo se construyó el Coliseo de Roma?"},
+    {"label": "borde", "query": "¿Cómo eran los oppida celtas de la Galia?"},
+    {"label": "borde", "query": "¿Estaba Iliturgi en Almería?", "nota": "premisa falsa: el corpus la sitúa en Jaén"}
+  ]
+}

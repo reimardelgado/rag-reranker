@@ -360,6 +360,67 @@ def retrieve_debug_data(
     }
 
 
+def retrieve_chat_candidates(
+    query,
+    top_k,
+    *,
+    get_embedder,
+    collection,
+    bm25,
+    lex_corpus,
+    lex_meta,
+    logger,
+):
+    """Fused, filtered and deduplicated chat candidates, before reranking."""
+
+    intent = detect_intent(query)
+    queries = expand_query(query)
+    emb = get_embedder()
+    guaranteed = []
+    if intent == "historical_summary":
+        guaranteed = fetch_phase_blocks(
+            collection, logger, phases=[1, 2, 3, 4], chunks_per_phase=2
+        )
+
+    dense_all, seen = [], set()
+    for expanded_query in queries[:5]:
+        qemb = emb.encode([expanded_query], normalize_embeddings=True).tolist()
+        res = collection.query(
+            query_embeddings=qemb,
+            n_results=12,
+            include=["documents", "metadatas", "distances"],
+        )
+        for block in build_context_blocks(res["documents"][0], res["metadatas"][0]):
+            key = block[:120]
+            if key not in seen:
+                seen.add(key)
+                dense_all.append(block)
+
+    lex_blocks = []
+    if bm25:
+        scores = bm25.get_scores(tokenize(query))
+        indexes = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:12]
+        lex_blocks = [
+            f"[{lex_meta[i].get('source','?')} p.{lex_meta[i].get('page','?')}]\n{lex_corpus[i]}"
+            for i in indexes
+        ]
+
+    fused = rrf_fusion(dense_all, lex_blocks, k=60, top_k=top_k)
+    fused = filter_blocks(fused, intent)
+
+    candidates, seen_final = [], set()
+    for block in guaranteed + fused:
+        key = block[:120]
+        if key not in seen_final:
+            seen_final.add(key)
+            candidates.append(block)
+    return candidates
+
+
+def chat_keep_top_k(top_k: int) -> int:
+    return max(top_k, 10)
+
+
 def retrieve_chat_blocks(
     query,
     top_k,
@@ -372,51 +433,53 @@ def retrieve_chat_blocks(
     rerank_blocks,
     logger,
 ):
-    intent = detect_intent(query)
-    queries = expand_query(query)
-    rag_blocks = []
     try:
-        emb = get_embedder()
-        guaranteed = []
-        if intent == "historical_summary":
-            guaranteed = fetch_phase_blocks(
-                collection, logger, phases=[1, 2, 3, 4], chunks_per_phase=2
-            )
-
-        dense_all, seen = [], set()
-        for expanded_query in queries[:5]:
-            qemb = emb.encode([expanded_query], normalize_embeddings=True).tolist()
-            res = collection.query(
-                query_embeddings=qemb,
-                n_results=12,
-                include=["documents", "metadatas", "distances"],
-            )
-            for block in build_context_blocks(res["documents"][0], res["metadatas"][0]):
-                key = block[:120]
-                if key not in seen:
-                    seen.add(key)
-                    dense_all.append(block)
-
-        lex_blocks = []
-        if bm25:
-            scores = bm25.get_scores(tokenize(query))
-            indexes = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:12]
-            lex_blocks = [
-                f"[{lex_meta[i].get('source','?')} p.{lex_meta[i].get('page','?')}]\n{lex_corpus[i]}"
-                for i in indexes
-            ]
-
-        fused = rrf_fusion(dense_all, lex_blocks, k=60, top_k=top_k)
-        fused = filter_blocks(fused, intent)
-
-        seen_final = set()
-        for block in guaranteed + fused:
-            key = block[:120]
-            if key not in seen_final:
-                seen_final.add(key)
-                rag_blocks.append(block)
-
-        rag_blocks = rerank_blocks(query, rag_blocks, keep_top_k=max(top_k, 10))
+        candidates = retrieve_chat_candidates(
+            query,
+            top_k,
+            get_embedder=get_embedder,
+            collection=collection,
+            bm25=bm25,
+            lex_corpus=lex_corpus,
+            lex_meta=lex_meta,
+            logger=logger,
+        )
+        return rerank_blocks(query, candidates, keep_top_k=chat_keep_top_k(top_k))
     except Exception as exc:
         logger.warning(f"[bridge/rag] {exc}")
-    return rag_blocks
+        return []
+
+
+def retrieve_chat_blocks_scored(
+    query,
+    top_k,
+    *,
+    get_embedder,
+    collection,
+    bm25,
+    lex_corpus,
+    lex_meta,
+    rerank_scored,
+    logger,
+):
+    """Like :func:`retrieve_chat_blocks`, keeping each block's reranker score.
+
+    Returns ``(score, block)`` pairs in ranked order; ``score`` is ``None``
+    when the reranker is disabled or failed.
+    """
+
+    try:
+        candidates = retrieve_chat_candidates(
+            query,
+            top_k,
+            get_embedder=get_embedder,
+            collection=collection,
+            bm25=bm25,
+            lex_corpus=lex_corpus,
+            lex_meta=lex_meta,
+            logger=logger,
+        )
+        return rerank_scored(query, candidates, keep_top_k=chat_keep_top_k(top_k))
+    except Exception as exc:
+        logger.warning(f"[bridge/rag] {exc}")
+        return []

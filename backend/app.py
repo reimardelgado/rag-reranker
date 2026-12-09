@@ -22,6 +22,7 @@ import threading
 
 try:
     from backend import retrieval as retrieval_core
+    from backend import web_search_gate
     from backend.llm_mode import LLMMode
     from backend.api.composition import build_grounded_image_composition
     from backend.api.chat import (
@@ -35,6 +36,7 @@ try:
     )
 except ImportError:  # Docker runs this module as top-level ``app``.
     import retrieval as retrieval_core
+    import web_search_gate
     from llm_mode import LLMMode
     from api.composition import build_grounded_image_composition
     from api.chat import (
@@ -96,6 +98,8 @@ ENABLE_WATCHER       = os.getenv("ENABLE_WATCHER", "false").lower() == "true"
 # BM25_CAP limita los fragmentos indexados (0 = sin límite).
 ENABLE_BM25_AUTOBUILD = os.getenv("ENABLE_BM25_AUTOBUILD", "true").lower() == "true"
 BM25_CAP             = int(os.getenv("BM25_CAP", "50000"))
+# Puerta "interno primero": WEB_SEARCH_MODE=off|fallback|always (fase 1: solo sombra).
+WEB_SEARCH_GATE      = web_search_gate.WebSearchGateConfig.from_environ(os.environ)
 
 if LLM_MODE.requires_gemini_key and not GEM_KEY:
     raise RuntimeError("Falta GEMINI_API_KEY en el entorno (DEFAULT_PROVIDER=gemini)")
@@ -140,10 +144,15 @@ def get_reranker():
     mdl.to(_pick_device())
     return tok, mdl
 
-def rerank_blocks(query: str, blocks: list, keep_top_k: int = None, max_length: int = None) -> list:
-    if not ENABLE_RERANKER or not blocks:
-        return blocks
+def rerank_scored(query: str, blocks: list, keep_top_k: int = None, max_length: int = None) -> list:
+    """Rerank ``blocks`` and return ``(score, block)`` pairs, best first.
+
+    ``score`` is the cross-encoder logit, or ``None`` when the reranker is
+    disabled or failed (blocks then keep their incoming order).
+    """
     keep    = keep_top_k if keep_top_k is not None else RERANKER_TOP_K
+    if not ENABLE_RERANKER or not blocks:
+        return [(None, b) for b in blocks]
     max_len = max_length  if max_length  is not None else RERANKER_MAXLEN
     try:
         tok, mdl = get_reranker()
@@ -160,10 +169,13 @@ def rerank_blocks(query: str, blocks: list, keep_top_k: int = None, max_length: 
                 score = float(out.item()) if out.dim() == 0 else float(out[0].item())
                 scores.append((score, b))
         scores.sort(key=lambda x: x[0], reverse=True)
-        return [b for (_, b) in scores[:max(1, min(keep, len(scores)))]]
+        return scores[:max(1, min(keep, len(scores)))]
     except Exception as e:
         logger.warning(f"[reranker] error: {e}")
-        return blocks[:keep]
+        return [(None, b) for b in blocks[:keep]]
+
+def rerank_blocks(query: str, blocks: list, keep_top_k: int = None, max_length: int = None) -> list:
+    return [b for (_, b) in rerank_scored(query, blocks, keep_top_k, max_length)]
 
 # ================== RRF ==================
 def rrf_fusion(dense_blocks: list, lex_blocks: list, k: int = 60, top_k: int = 6) -> list:
@@ -723,6 +735,28 @@ def _retrieve_chat_blocks(query: str, top_k: int) -> list:
     )
 
 
+def _retrieve_text_chat_blocks(query: str, top_k: int) -> list:
+    """Text route: same blocks as before, plus the shadow sufficiency gate."""
+    scored = retrieval_core.retrieve_chat_blocks_scored(
+        query,
+        top_k,
+        get_embedder=get_embedder,
+        collection=collection,
+        bm25=BM25,
+        lex_corpus=LEX_CORPUS,
+        lex_meta=LEX_META,
+        rerank_scored=rerank_scored,
+        logger=logger,
+    )
+    web_search_gate.observe_in_shadow(
+        query,
+        [web_search_gate.ScoredBlock(block=b, score=s) for (s, b) in scored],
+        WEB_SEARCH_GATE,
+        logger,
+    )
+    return [b for (_, b) in scored]
+
+
 # Grounded image generation is composed only when GROUNDED_IMAGE_ENABLED or
 # GROUNDED_IMAGE_SHADOW is true; otherwise both values are None and the text
 # route is unchanged.  Configuration is parsed strictly at startup.
@@ -740,7 +774,7 @@ chat_routes = create_chat_router(
     ChatDependencies(
         get_gemini_models=lambda: _get_gemini_models(),
         get_ollama_models=lambda: _get_ollama_models(),
-        retrieve_blocks=lambda query, top_k: _retrieve_chat_blocks(query, top_k),
+        retrieve_blocks=lambda query, top_k: _retrieve_text_chat_blocks(query, top_k),
         is_ollama_model=lambda model: _is_ollama_model(model),
         call_ollama_chat=lambda model, messages, temperature: _call_ollama_chat(
             LLM_MODE.resolve_local_model(model), messages, temperature
