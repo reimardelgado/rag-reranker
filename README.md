@@ -39,6 +39,10 @@ Sistema RAG (Retrieval-Augmented Generation) con búsqueda híbrida (densa + lé
 
 ---
 
+> **Actualizar un despliegue en Windows:** `scripts\windows\actualizar-sistema.bat`
+> (descarga `dev`, reconstruye, precalienta y arranca ComfyUI). Ver
+> [docs/actualizar-sistema-windows.md](docs/actualizar-sistema-windows.md).
+
 ## 1. Clonar el repositorio
 
 ```bash

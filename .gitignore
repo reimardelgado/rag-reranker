@@ -36,3 +36,6 @@ Thumbs.db
 
 # PDFs de ingesta (pueden superar el límite de 100 MB de GitHub)
 backend/docs/*.pdf
+
+# Registros de scripts/windows/actualizar-sistema.ps1
+/logs/
