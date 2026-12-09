@@ -37,6 +37,7 @@ try:
     )
     from backend.grounding.provenance import ImageProvenance, render_adjacent_provenance
     from backend.grounding.validation import ValidatedGrounding
+    from backend.web_search import web_evidence_blocks, web_sources_section
 except ImportError:  # Docker runs backend/app.py as top-level ``app``.
     from chat_contracts import (
         ChatCompletionRequest,
@@ -59,6 +60,7 @@ except ImportError:  # Docker runs backend/app.py as top-level ``app``.
     )
     from grounding.provenance import ImageProvenance, render_adjacent_provenance
     from grounding.validation import ValidatedGrounding
+    from web_search import web_evidence_blocks, web_sources_section
 
 
 IMAGE_TOOL_NAME = "generate_image"
@@ -395,6 +397,11 @@ class ChatDependencies:
     # Optional ``GroundedImageOrchestrator`` (duck-typed to avoid an import
     # cycle).  ``None`` keeps the established text-only route unchanged.
     image_orchestrator: object | None = None
+    # Optional ``WebSearchService`` plus a retrieval that keeps reranker
+    # scores.  With both set, the text route asks the service whether to use
+    # the corpus only, add web evidence, or abstain.
+    retrieve_scored_blocks: Callable[[str, int], list] | None = None
+    web_search: object | None = None
 
 
 @dataclass(frozen=True)
@@ -404,14 +411,24 @@ class ChatRoutes:
     openai_chat_completions: Callable
 
 
-def build_rag_system_prompt(rag_blocks: list) -> str:
+def build_rag_system_prompt(rag_blocks: list, web_blocks: list | None = None) -> str:
     context = "\n\n".join(rag_blocks)
-    return (
+    prompt = (
         "Eres un asistente experto en arqueología ibera. "
         "Responde usando principalmente el siguiente contexto documental. "
         "Si la pregunta no está cubierta, indícalo.\n\n"
         f"=== CONTEXTO ===\n{context}\n=== FIN CONTEXTO ==="
     )
+    if web_blocks:
+        web = "\n\n".join(web_blocks)
+        prompt += (
+            "\n\nAdemás tienes resultados de internet. NO están verificados: el "
+            "contexto documental tiene siempre prioridad y, si se contradicen, "
+            "manda el contexto. Usa la web solo para lo que el contexto no cubre "
+            "y marca esas afirmaciones con «(según fuentes web no verificadas)».\n\n"
+            f"=== FUENTES WEB (NO VERIFICADAS) ===\n{web}\n=== FIN FUENTES WEB ==="
+        )
+    return prompt
 
 
 def openai_response(model: str, content: str) -> dict:
@@ -451,16 +468,16 @@ async def _prepend_event(
 
 
 def _adapter_request(
-    request: ChatCompletionRequest, rag_blocks: list
+    request: ChatCompletionRequest, rag_blocks: list, web_blocks: list | None = None
 ) -> ChatCompletionRequest:
     """Add RAG context while retaining every client field and message payload."""
 
-    if not rag_blocks:
+    if not rag_blocks and not web_blocks:
         return request.model_copy(deep=True)
     payload = request.model_dump(exclude_unset=True)
     messages = [message.model_dump(exclude_unset=True) for message in request.messages]
     payload["messages"] = [
-        {"role": "system", "content": build_rag_system_prompt(rag_blocks)},
+        {"role": "system", "content": build_rag_system_prompt(rag_blocks, web_blocks)},
         *messages,
     ]
     return ChatCompletionRequest.model_validate(payload)
@@ -475,6 +492,34 @@ async def _close_iterator(iterator: object) -> None:
 async def _replay(events: list[ProviderEvent]) -> AsyncIterator[ProviderEvent]:
     for event in events:
         yield event
+
+
+async def _text_turn_response(
+    text: str, req: ChatCompletionRequest, normalizer: OpenAIResponseNormalizer
+):
+    """Answer with a fixed assistant message (e.g. an abstention), no LLM call."""
+
+    response_id = normalizer.new_response_id()
+    events = [
+        TextEvent(text),
+        FinishEvent(
+            category=FinishCategory.STOP,
+            native_reason="abstained",
+            metadata=ProviderMetadata(provider="web-search-gate", candidate_count=1),
+        ),
+    ]
+    if req.stream:
+        normalized = normalizer.stream(_replay(events), model=req.model, response_id=response_id)
+
+        async def stream_body() -> AsyncIterator[bytes]:
+            try:
+                async for chunk in normalized:
+                    yield chunk
+            finally:
+                await _close_iterator(normalized)
+
+        return StreamingResponse(stream_body(), media_type="text/event-stream")
+    return await normalizer.non_stream(_replay(events), model=req.model, response_id=response_id)
 
 
 async def _image_response(
@@ -591,11 +636,28 @@ def create_chat_router(
                 status_code=400, detail="No se encontró mensaje de usuario."
             )
 
-        rag_blocks = dependencies.retrieve_blocks(query, req.top_k)
+        web_items: tuple = ()
+        if (
+            dependencies.web_search is not None
+            and dependencies.retrieve_scored_blocks is not None
+        ):
+            scored = dependencies.retrieve_scored_blocks(query, req.top_k)
+            rag_blocks = [block for (_, block) in scored]
+            outcome = await dependencies.web_search.resolve(query, scored)
+            if outcome.abstain_message:
+                return await _text_turn_response(
+                    outcome.abstain_message,
+                    req,
+                    dependencies.response_normalizer or OpenAIResponseNormalizer(),
+                )
+            web_items = tuple(outcome.web_items)
+        else:
+            rag_blocks = dependencies.retrieve_blocks(query, req.top_k)
+        web_blocks = web_evidence_blocks(web_items)
 
         if dependencies.provider_adapter is not None:
             normalizer = dependencies.response_normalizer or OpenAIResponseNormalizer()
-            provider_request = _adapter_request(req, rag_blocks)
+            provider_request = _adapter_request(req, rag_blocks, web_blocks)
             provider_events = dependencies.provider_adapter.complete(provider_request)
             response_id = normalizer.new_response_id()
             try:
@@ -651,8 +713,8 @@ def create_chat_router(
         has_system = any(
             message.get("role") == "system" for message in forwarded_messages
         )
-        if rag_blocks:
-            rag_system = build_rag_system_prompt(rag_blocks)
+        if rag_blocks or web_blocks:
+            rag_system = build_rag_system_prompt(rag_blocks, web_blocks)
             if has_system:
                 for message in forwarded_messages:
                     if message.get("role") == "system":
@@ -709,6 +771,7 @@ def create_chat_router(
                 answer_text += "\n\n---\n**Fuentes**\n" + "\n".join(
                     "- " + source for source in sources
                 )
+        answer_text += web_sources_section(web_items)
 
         return openai_response(req.model, answer_text)
 

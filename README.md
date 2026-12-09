@@ -481,10 +481,12 @@ curl -X POST http://localhost:8088/retrieve_hybrid \
 | POST | `/rebuild_bm25` | Reconstruir índice BM25 |
 | GET | `/bm25_status` | Estado del índice BM25 |
 
-La ruta de chat (`/v1/chat/completions`) evalúa además, en sombra, si el corpus
-interno basta para responder (`WEB_SEARCH_MODE`, por defecto `fallback`). En la
-fase 1 solo deja la decisión en el log (`[web-gate]`); ver
-[docs/web-search-gate.md](docs/web-search-gate.md).
+La ruta de chat (`/v1/chat/completions`) evalúa además si el corpus interno
+basta para responder (`WEB_SEARCH_MODE`, por defecto `fallback`). Por defecto
+solo deja la decisión en el log (`[web-gate]`); con
+`WEB_SEARCH_GATE_SHADOW=false` añade resultados web marcados como no verificados
+o se abstiene. `GET/POST /admin/web-search` cambia el modo en caliente (requiere
+`WEB_SEARCH_ADMIN_TOKEN`). Ver [docs/web-search-gate.md](docs/web-search-gate.md).
 
 ---
 

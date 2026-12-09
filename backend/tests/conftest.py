@@ -75,6 +75,7 @@ _ISOLATED_ENV_PREFIXES = (
     "OPENWEBUI_",
     "OLLAMA_",
     "DEFAULT_PROVIDER",
+    "WEB_SEARCH_",
 )
 
 

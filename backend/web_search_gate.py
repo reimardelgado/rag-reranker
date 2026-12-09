@@ -11,9 +11,10 @@ enough to answer the question:
 * ``WEB_SEARCH_MODE=always``: always add the web as a secondary source, still
   after the internal evidence.
 
-Phase 1 runs the gate in shadow only: it never changes the response, it just
-logs what it would have done ("habría buscado fuera" / "me habría abstenido")
-so the thresholds can be calibrated against real questions first.
+In shadow mode (``WEB_SEARCH_GATE_SHADOW=true``, the default) the gate never
+changes the response: it only logs what it would have done ("habría buscado
+fuera" / "me habría abstenido").  With shadow off, ``web_search.py`` enforces
+the decision.
 
 Sufficiency combines two signals:
 
@@ -91,11 +92,6 @@ class WebSearchGateConfig:
             raise WebSearchConfigError(
                 f"WEB_SEARCH_GATE_SHADOW debe ser true o false, no {shadow_raw!r}"
             )
-        if shadow_raw == "false":
-            # Phase 1 has no web provider and no enforcement yet.
-            raise WebSearchConfigError(
-                "WEB_SEARCH_GATE_SHADOW=false aún no está soportado (fase 1: solo sombra)"
-            )
 
         def number(name: str, default: float, cast, low: float, high: float):
             value = raw(name)
@@ -111,7 +107,7 @@ class WebSearchGateConfig:
 
         return cls(
             mode=mode,
-            shadow=True,
+            shadow=shadow_raw == "true",
             min_rerank_score=number(
                 "WEB_SEARCH_MIN_RERANK_SCORE", cls.min_rerank_score, float, -20.0, 20.0
             ),
@@ -168,6 +164,9 @@ _QUESTION_WORDS = frozenset(
         "a", "y", "o", "e", "u", "ni", "me", "nos", "te", "le", "les", "mi",
         "tu", "of", "an", "and", "or", "dice", "dicen", "decir", "trata",
         "tratan", "sabe", "saber", "conocer", "quiero", "please",
+        # "busca en internet ..." asks for the web; it is not the subject.
+        "busca", "buscar", "buscame", "busques", "internet", "web", "google",
+        "online", "linea", "search", "red",
     }
 )
 # Greeting and courtesy words: they can precede a real question ("hola, ¿qué
@@ -281,6 +280,18 @@ _SHADOW_MESSAGES = {
     GateAction.WEB: "habría buscado fuera",
     GateAction.ABSTAIN: "me habría abstenido",
 }
+
+
+_FORCE_WEB = re.compile(
+    r"\b(?:en|por|de) internet\b|\ben la (?:web|red)\b|\ben google\b"
+    r"|\bonline\b|\bsearch the web\b|\bon the internet\b"
+)
+
+
+def wants_web(query: str) -> bool:
+    """The user explicitly asks to search the internet ("busca en internet ...")."""
+
+    return _FORCE_WEB.search(_fold(query)) is not None
 
 
 def is_internal_task(query: str) -> bool:

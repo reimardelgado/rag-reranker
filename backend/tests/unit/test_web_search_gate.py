@@ -56,7 +56,6 @@ def test_parses_values():
     [
         {"WEB_SEARCH_MODE": "sometimes"},
         {"WEB_SEARCH_GATE_SHADOW": "quizá"},
-        {"WEB_SEARCH_GATE_SHADOW": "false"},
         {"WEB_SEARCH_MIN_RERANK_SCORE": "nan"},
         {"WEB_SEARCH_MIN_RERANK_SCORE": "abc"},
         {"WEB_SEARCH_MIN_SUPPORTING_BLOCKS": "0"},

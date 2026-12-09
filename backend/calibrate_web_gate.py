@@ -36,7 +36,7 @@ def main(argv: list[str]) -> int:
     docs = app.build_bm25_from_chroma(cap=app.BM25_CAP or None)
     print(f"BM25: {docs} fragmentos en {time.time() - t0:.1f} s")
 
-    config = app.WEB_SEARCH_GATE
+    config = app.web_search_service.config.gate
     print(f"Configuración: {config}\n")
 
     rows, scored_by_query = [], {}

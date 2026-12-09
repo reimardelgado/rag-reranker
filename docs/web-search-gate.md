@@ -15,11 +15,15 @@ puede apagar sin tocar el código.
 
 ## Fases
 
-1. **Puerta en sombra y calibración (esta fase).** La decisión solo se escribe en
-   el log; las respuestas no cambian. No hay proveedor web.
-2. Búsqueda web real (Gemini con grounding u otro proveedor), caché de resultados,
-   tope de presupuesto y disyuntor ante 402/429. La web entra como fuente
-   secundaria etiquetada "no verificada". Abstención efectiva en modo `off`.
+1. **Puerta en sombra y calibración (hecha).** La decisión solo se escribe en
+   el log; las respuestas no cambian.
+2. **Búsqueda web.**
+   - **Parte común (hecha, `backend/web_search.py`):** aplicar la decisión,
+     caché, presupuesto, disyuntor, tiempo límite, interruptor en caliente,
+     búsqueda forzada por el usuario, sección "no verificada" en el prompt y en
+     las fuentes, y abstención. Proveedor de prueba `fake`.
+   - **Pendiente:** el adaptador del proveedor real (Gemini API, Vertex AI o
+     SearXNG), cuando se elija.
 3. Revisión del flujo de imágenes (sigue solo con evidencia interna).
 
 ## Regla de suficiencia
@@ -112,14 +116,104 @@ docker exec -w /tmp/nb -e ENABLE_WATCHER=false -e ENABLE_BM25_AUTOBUILD=false \
 El script no llama a ningún LLM ni a la web: imprime la decisión de cada
 pregunta y un barrido de `WEB_SEARCH_MIN_RERANK_SCORE`.
 
+## Búsqueda web (fase 2, parte común)
+
+Con `WEB_SEARCH_GATE_SHADOW=false` la decisión se aplica en cada turno de chat:
+
+| Decisión | Qué recibe el usuario |
+|---|---|
+| Corpus basta | Respuesta con el corpus, como siempre |
+| Web (fallback, `always` o "busca en internet…") | Respuesta con el corpus + resultados web en una sección aparte del prompt, marcada como NO VERIFICADA (el corpus manda si se contradicen); al final, **Fuentes web (no verificadas)** con los enlaces |
+| Abstención | Mensaje fijo en español, sin llamar al modelo |
+
+Si la web no puede ayudar (sin proveedor, presupuesto agotado, disyuntor
+abierto, error, tiempo agotado o sin resultados): con el corpus suficiente se
+responde solo con él; si no, abstención ("la búsqueda en internet no está
+disponible en este momento").
+
+- **Búsqueda forzada:** "busca en internet…", "en la web", "en la red", "en
+  google", "online" fuerzan la web (salvo en modo `off`). Esas palabras no
+  cuentan como términos del tema.
+- **Caché:** por consulta normalizada (mayúsculas, tildes y espacios), 24 h y
+  512 entradas por defecto. Un acierto de caché no gasta presupuesto.
+- **Presupuesto:** topes por día y por mes (UTC) de búsquedas facturables. El
+  adaptador informa cuántas hizo (Gemini puede hacer varias por consulta). Con
+  `WEB_SEARCH_BUDGET_FILE` el contador sobrevive a los reinicios; sin él, un
+  reinicio pone el mes a cero. Usar una ruta fuera de `backend/docs` (la vigila
+  el watcher) en un volumen persistente.
+- **Disyuntor:** 429, 5xx, tiempo agotado o error de red → pausa de
+  `WEB_SEARCH_BREAKER_COOLDOWN_SECONDS`; 401/402/403 (credenciales o saldo) →
+  abierto hasta reiniciar o hasta `reset_breaker` por el endpoint.
+- **Saneado:** solo URLs `http(s)`, título ≤ 200 y fragmento ≤
+  `WEB_SEARCH_MAX_SNIPPET_CHARS` caracteres.
+- Se asume una sola réplica del backend (como para las imágenes).
+
+### Interruptor en caliente
+
+Solo existe si se define `WEB_SEARCH_ADMIN_TOKEN`; sin él responde 404. Los
+cambios duran hasta el siguiente reinicio.
+
+```bash
+# Estado: modo, sombra, proveedor, presupuesto, disyuntor, caché y contadores
+curl -H "Authorization: Bearer $WEB_SEARCH_ADMIN_TOKEN" localhost:8088/admin/web-search
+# Apagar la web (las preguntas sin evidencia interna se abstienen)
+curl -X POST -H "Authorization: Bearer $WEB_SEARCH_ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"mode":"off"}' localhost:8088/admin/web-search
+# Volver a sombra, o rearmar el disyuntor
+  -d '{"shadow":true}'      -d '{"reset_breaker":true}'
+```
+
+En PowerShell 5.1 usar `Invoke-RestMethod` (curl.exe rompe el JSON).
+
+### Proveedor de prueba
+
+`WEB_SEARCH_PROVIDER=fake` devuelve 2 resultados simulados con URLs
+`https://example.invalid/...` y el texto "no es información real". Sirve para
+probar el flujo sin coste. `WEB_SEARCH_FAKE_FAIL_STATUS=429` (o 402...) lo hace
+fallar para probar el disyuntor. **No dejarlo activo con la sombra apagada
+fuera de pruebas.**
+
+### Prueba en vivo (9-dic, PC, qwen2.5:3b, proveedor `fake`)
+
+- "¿Qué es la Torre Eiffel?" en `fallback` → `buscó fuera (2 resultados)`,
+  respuesta en 66 s con la sección **Fuentes web (no verificadas)**.
+- La misma en `off` (cambiado en caliente) → abstención en streaming en 3 s, sin
+  llamar al modelo. Presupuesto y contadores correctos en `/admin/web-search`.
+- Observado: el 3B atribuyó a "fuentes web no verificadas" un dato que sacó de
+  su propio conocimiento (los resultados simulados no lo decían). Con modelos
+  pequeños la atribución no es fiable; revisarlo con el proveedor real.
+- La lista **Fuentes** del corpus sigue saliendo aunque el corpus no cubriera
+  la pregunta (comportamiento previo). A valorar: ocultarla cuando la puerta
+  dice que el corpus no basta.
+
+### Añadir un proveedor real
+
+Un adaptador con `name` y `async search(query, max_results) ->
+WebSearchResult(items, searches_used)` que lance `WebSearchError(mensaje,
+status_code)` en los fallos, registrado en `build_provider`. Todo lo demás
+(caché, presupuesto, disyuntor, prompt, fuentes) no cambia.
+
 ## Variables
 
 | Variable | Defecto | Rango |
 |---|---|---|
 | `WEB_SEARCH_MODE` | `fallback` | `off`, `fallback`, `always` |
-| `WEB_SEARCH_GATE_SHADOW` | `true` | fase 1: solo `true` |
+| `WEB_SEARCH_GATE_SHADOW` | `true` | `true` (solo log) / `false` (aplica la decisión) |
 | `WEB_SEARCH_MIN_RERANK_SCORE` | `-6.0` | [−20, 20] |
 | `WEB_SEARCH_MIN_SUPPORTING_BLOCKS` | `1` | 1–32 |
 | `WEB_SEARCH_SUBJECT_COVERAGE` | `0.8` | [0, 1] |
+
+| `WEB_SEARCH_PROVIDER` | `none` | `none`, `fake` (+ el real en la fase 2) |
+| `WEB_SEARCH_MAX_RESULTS` | `5` | 1–10 |
+| `WEB_SEARCH_MAX_SNIPPET_CHARS` | `1200` | 100–8000 |
+| `WEB_SEARCH_TIMEOUT_SECONDS` | `20` | 1–120 |
+| `WEB_SEARCH_MAX_PER_DAY` | `50` | 0–100000 (0 = ninguna) |
+| `WEB_SEARCH_MAX_PER_MONTH` | `1000` | 0–1000000 |
+| `WEB_SEARCH_BUDGET_FILE` | vacío (memoria) | ruta a un JSON |
+| `WEB_SEARCH_CACHE_TTL_SECONDS` | `86400` | 0 (sin caché)–30 días |
+| `WEB_SEARCH_CACHE_MAX_ENTRIES` | `512` | 1–100000 |
+| `WEB_SEARCH_BREAKER_COOLDOWN_SECONDS` | `300` | 1–86400 |
+| `WEB_SEARCH_ADMIN_TOKEN` | vacío (sin endpoint) | 32–512 bytes imprimibles |
+| `WEB_SEARCH_FAKE_FAIL_STATUS` | vacío | 400–599, solo con `fake` |
 
 Un valor inválido detiene el arranque con un mensaje que nombra la variable.

@@ -22,7 +22,7 @@ import threading
 
 try:
     from backend import retrieval as retrieval_core
-    from backend import web_search_gate
+    from backend import web_search
     from backend.llm_mode import LLMMode
     from backend.api.composition import build_grounded_image_composition
     from backend.api.chat import (
@@ -36,7 +36,7 @@ try:
     )
 except ImportError:  # Docker runs this module as top-level ``app``.
     import retrieval as retrieval_core
-    import web_search_gate
+    import web_search
     from llm_mode import LLMMode
     from api.composition import build_grounded_image_composition
     from api.chat import (
@@ -98,8 +98,6 @@ ENABLE_WATCHER       = os.getenv("ENABLE_WATCHER", "false").lower() == "true"
 # BM25_CAP limita los fragmentos indexados (0 = sin límite).
 ENABLE_BM25_AUTOBUILD = os.getenv("ENABLE_BM25_AUTOBUILD", "true").lower() == "true"
 BM25_CAP             = int(os.getenv("BM25_CAP", "50000"))
-# Puerta "interno primero": WEB_SEARCH_MODE=off|fallback|always (fase 1: solo sombra).
-WEB_SEARCH_GATE      = web_search_gate.WebSearchGateConfig.from_environ(os.environ)
 
 if LLM_MODE.requires_gemini_key and not GEM_KEY:
     raise RuntimeError("Falta GEMINI_API_KEY en el entorno (DEFAULT_PROVIDER=gemini)")
@@ -735,9 +733,9 @@ def _retrieve_chat_blocks(query: str, top_k: int) -> list:
     )
 
 
-def _retrieve_text_chat_blocks(query: str, top_k: int) -> list:
-    """Text route: same blocks as before, plus the shadow sufficiency gate."""
-    scored = retrieval_core.retrieve_chat_blocks_scored(
+def _retrieve_chat_scored(query: str, top_k: int) -> list:
+    """Text route: the same blocks as before, as ``(score, block)`` pairs."""
+    return retrieval_core.retrieve_chat_blocks_scored(
         query,
         top_k,
         get_embedder=get_embedder,
@@ -748,13 +746,11 @@ def _retrieve_text_chat_blocks(query: str, top_k: int) -> list:
         rerank_scored=rerank_scored,
         logger=logger,
     )
-    web_search_gate.observe_in_shadow(
-        query,
-        [web_search_gate.ScoredBlock(block=b, score=s) for (s, b) in scored],
-        WEB_SEARCH_GATE,
-        logger,
-    )
-    return [b for (_, b) in scored]
+
+
+# Puerta "interno primero" + búsqueda web (WEB_SEARCH_*). Por defecto en sombra:
+# solo registra la decisión en el log y no cambia las respuestas.
+web_search_service = web_search.build_service(os.environ, logger)
 
 
 # Grounded image generation is composed only when GROUNDED_IMAGE_ENABLED or
@@ -774,7 +770,7 @@ chat_routes = create_chat_router(
     ChatDependencies(
         get_gemini_models=lambda: _get_gemini_models(),
         get_ollama_models=lambda: _get_ollama_models(),
-        retrieve_blocks=lambda query, top_k: _retrieve_text_chat_blocks(query, top_k),
+        retrieve_blocks=lambda query, top_k: _retrieve_chat_blocks(query, top_k),
         is_ollama_model=lambda model: _is_ollama_model(model),
         call_ollama_chat=lambda model, messages, temperature: _call_ollama_chat(
             LLM_MODE.resolve_local_model(model), messages, temperature
@@ -784,11 +780,14 @@ chat_routes = create_chat_router(
         ),
         logger=logger,
         image_orchestrator=image_orchestrator,
+        retrieve_scored_blocks=lambda query, top_k: _retrieve_chat_scored(query, top_k),
+        web_search=web_search_service,
     ),
     default_model=DEFAULT_CHAT_MODEL,
     default_top_k=DEFAULT_TOP_K,
 )
 app.include_router(chat_routes.router)
+app.include_router(web_search.create_admin_router(web_search_service))
 if image_metrics_router is not None:
     app.include_router(image_metrics_router)
 
