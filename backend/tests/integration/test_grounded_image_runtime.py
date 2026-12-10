@@ -592,7 +592,9 @@ async def test_provenance_is_hidden_by_default_but_logged(caplog):
     assert response.status_code == 200, response.text
     content = response.json()["choices"][0]["message"]["content"]
     assert content.startswith("Reconstrucción interpretativa de **oppidum ibero**")
-    assert "Elementos documentados:" in content
+    # The documented/undocumented lists (and their citations) are hidden too.
+    assert "Elementos documentados:" not in content
+    assert "Sin documentar" not in content and ".pdf p." not in content
     spanish = PROVENANCE_LABELS["es"]
     assert spanish["disclaimer"] not in content
     assert "<details>" not in content and "```json" not in content
