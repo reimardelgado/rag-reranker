@@ -69,6 +69,13 @@ def test_template_caption_omits_uncertainty_block_when_empty_and_supports_englis
     assert "Not documented" not in caption
 
 
+@pytest.mark.parametrize("locale", ["es", "en"])
+def test_template_caption_without_details_is_only_the_opening_sentence(locale):
+    caption = build_template_caption(_provenance(), "oppidum", locale, detailed=False)
+    assert "\n" not in caption and "**oppidum**" in caption
+    assert ".pdf" not in caption and "- " not in caption
+
+
 def test_long_subject_is_truncated():
     caption = build_template_caption(_provenance(), "a" * 500)
     assert "a" * 119 + "…" in caption and "a" * 120 not in caption

@@ -23,7 +23,9 @@ consumir el motor de imagen.
    siempre, pero por defecto **no se muestra**
    (`GROUNDED_IMAGE_PROVENANCE_DISPLAY=hidden`): queda un resumen en el log
    `[grounded-image] procedencia (oculta en la respuesta): hash=… fuentes=[…]`.
-   Con `full` se añaden además la etiqueta **«Reconstrucción interpretativa»**,
+   Oculta, el pie se reduce a su frase inicial («Reconstrucción interpretativa
+   de … basada en N fuentes…»), sin las listas «Elementos documentados» y «Sin
+   documentar» ni sus citas. Con `full` se muestran esas listas y además la etiqueta **«Reconstrucción interpretativa»**,
    la advertencia *«Los píxeles generados no son evidencia documental.»* y el
    bloque desplegable «Procedencia» con el JSON. Con `GROUNDED_IMAGE_CAPTION_MODE=template`
    (defecto) el pie se arma sin llamar al modelo: lista los hechos documentados con
@@ -167,9 +169,10 @@ deliberado.
    escribe: *"Genera una imagen de &lt;algo documentado&gt;"*.
 5. Comprueba lo siguiente:
    - Aparece una sola imagen.
-   - El pie describe la reconstrucción y cita fuentes y páginas reales (con
-     `GROUNDED_IMAGE_PROVENANCE_DISPLAY=full`, además la etiqueta, la
-     advertencia y el sidecar).
+   - El pie describe la reconstrucción en una frase (con
+     `GROUNDED_IMAGE_PROVENANCE_DISPLAY=full`, además los hechos documentados y
+     sin documentar con fuentes y páginas reales, la etiqueta, la advertencia y
+     el sidecar).
    - Una petición de texto sigue respondiendo igual que antes.
    - En `/v1/grounded-image/metrics`, `paid_generation.attempted` coincide con
      las imágenes pedidas.
