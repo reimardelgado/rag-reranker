@@ -49,9 +49,18 @@ def _citation(provenance: ImageProvenance, reference_ids: tuple[str, ...]) -> st
 
 
 def build_template_caption(
-    provenance: ImageProvenance, subject: str, locale: str = "es"
+    provenance: ImageProvenance,
+    subject: str,
+    locale: str = "es",
+    *,
+    detailed: bool = True,
 ) -> str:
-    """Caption made only of validated facts, references and uncertainties."""
+    """Caption made only of validated facts, references and uncertainties.
+
+    With ``detailed=False`` (provenance hidden) only the opening sentence is
+    returned: the documented/undocumented lists and their citations are
+    sources, so they follow the provenance display setting.
+    """
 
     english = locale == "en"
     sources = len(provenance.references)
@@ -59,17 +68,16 @@ def build_template_caption(
     if english:
         lines = [
             f"Interpretive reconstruction of **{name}** based on {sources} "
-            "sources from the internal documentation.",
-            "",
-            "Documented elements:",
+            "sources from the internal documentation."
         ]
     else:
         lines = [
             f"Reconstrucción interpretativa de **{name}** basada en {sources} "
-            "fuentes de la documentación interna.",
-            "",
-            "Elementos documentados:",
+            "fuentes de la documentación interna."
         ]
+    if not detailed:
+        return lines[0]
+    lines += ["", "Documented elements:" if english else "Elementos documentados:"]
     for fact in provenance.documented_elements[:_MAX_FACTS]:
         text = (fact.text_en or fact.text) if english else fact.text
         lines.append(f"- {text}{_citation(provenance, fact.reference_ids)}")

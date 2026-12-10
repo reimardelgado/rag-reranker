@@ -843,7 +843,10 @@ class GroundedImageOrchestrator:
             # pending continuation (if any) is released without a model call.
             self._runtime.adapter.discard_continuation(tool_call_id)
             caption = build_template_caption(
-                provenance, _subject_of(canonical_json), self._locale
+                provenance,
+                _subject_of(canonical_json),
+                self._locale,
+                detailed=show_provenance,
             )
             final_turn = _single_text_turn(caption)
         else:
