@@ -22,8 +22,11 @@ puede apagar sin tocar el código.
      caché, presupuesto, disyuntor, tiempo límite, interruptor en caliente,
      búsqueda forzada por el usuario, sección "no verificada" en el prompt y en
      las fuentes, y abstención. Proveedor de prueba `fake`.
-   - **Pendiente:** el adaptador del proveedor real (Gemini API, Vertex AI o
-     SearXNG), cuando se elija.
+   - **Proveedores reales (hecho 14-dic, `backend/web_search_providers.py`):**
+     SearXNG local (gratis, activo desde ya) y Gemini API con Grounding with
+     Google Search (listo, se activa cuando haya clave de pago). Ver
+     [Proveedores](#proveedores). Vertex AI queda pendiente de que la
+     universidad dé acceso.
 3. Revisión del flujo de imágenes (sigue solo con evidencia interna).
 
 ## Regla de suficiencia
@@ -186,7 +189,83 @@ fuera de pruebas.**
   pregunta. Desde el 9-dic las fuentes están ocultas por defecto
   (`CHAT_SOURCES_DISPLAY=hidden`).
 
-### Añadir un proveedor real
+## Proveedores
+
+Decisión del 14-dic-2026: SearXNG ahora y Gemini cuando haya clave de pago;
+SearXNG queda como respaldo gratuito. Se cambia de uno a otro solo con el
+`.env` (y recreando el backend).
+
+| | `searxng` | `gemini` |
+|---|---|---|
+| Qué es | Metabuscador propio en Docker (Google, Bing, DuckDuckGo…) | Gemini API (AI Studio) con la herramienta `google_search` |
+| Coste | 0 € | 5.000 búsquedas/mes gratis (Gemini 3+), luego 14 $/1.000; más los tokens del modelo |
+| Requisitos | Servicio `searxng` (perfil de compose) | `GEMINI_API_KEY` de pago (prepago mín. 5 $) |
+| Resultados | Título, URL y fragmento de cada buscador; calidad variable | Fragmentos de la respuesta de Gemini que citan cada fuente; enlaces de redirección de Google y título = dominio |
+| Riesgos | Los buscadores pueden bloquearlo (CAPTCHA) si recibe muchas peticiones → disyuntor | Pago por búsqueda que el modelo decide hacer (puede ser más de una por consulta) |
+
+### SearXNG
+
+1. En el `.env`:
+
+   ```
+   COMPOSE_PROFILES=searxng
+   SEARXNG_SECRET=<cadena aleatoria larga>
+   WEB_SEARCH_PROVIDER=searxng
+   WEB_SEARCH_GATE_SHADOW=false
+   ```
+
+2. `docker compose up -d` (o `scripts/windows/actualizar-sistema.bat`): con
+   `COMPOSE_PROFILES=searxng` arranca también el contenedor `searxng`.
+3. Comprobar: `http://127.0.0.1:8089` abre el buscador (solo desde la propia
+   máquina) y el log del backend dice `proveedor=searxng`.
+
+La configuración está en `searxng/settings.yml` (formato JSON habilitado, sin
+limitador ni proxy de imágenes, búsqueda segura moderada). Sin el formato JSON
+SearXNG responde 403 y el disyuntor queda abierto hasta reiniciar. Si todos los
+buscadores fallan a la vez, se trata como caída (503) y el disyuntor hace la
+pausa normal. El presupuesto también limita SearXNG: no cuesta dinero, pero
+evita que los buscadores lo bloqueen.
+
+### Gemini API
+
+```
+GEMINI_API_KEY=<clave de AI Studio de pago, nunca en Git; la misma del modo DEFAULT_PROVIDER=gemini>
+WEB_SEARCH_PROVIDER=gemini
+WEB_SEARCH_GEMINI_MODEL=gemini-3.1-flash-lite
+WEB_SEARCH_GATE_SHADOW=false
+```
+
+- Llama a `v1beta/models/<modelo>:generateContent` con
+  `"tools": [{"google_search": {}}]` y la clave en la cabecera
+  `x-goog-api-key` (nunca en la URL ni en los logs).
+- Cada fuente (`groundingChunks`) es un resultado; su fragmento es el texto de
+  la respuesta que la cita (`groundingSupports`). Las fuentes que ningún
+  fragmento cita se descartan.
+- `searches_used` = número de `webSearchQueries` (mínimo 1). Es una
+  estimación: la API no devuelve las búsquedas facturadas, y también cobra las
+  intermedias que no cita. Dejar margen en los topes.
+- Clave inválida (la API responde 400 "API key not valid") se trata como 401:
+  disyuntor abierto hasta reiniciar. 429 y 5xx → pausa.
+- Modelo por defecto `gemini-3.1-flash-lite` (estable, 0,25/1,50 $ por 1M
+  tokens). `gemini-3.5-flash-lite` también admite grounding. Consultado en
+  aistudio.google.com/docs el 14-dic-2026.
+- **Antes de producción:** las condiciones de Grounding with Google Search
+  piden mostrar las "Search Suggestions" (`searchEntryPoint.renderedContent`)
+  junto a la respuesta. El chat todavía no las muestra; revisar los términos
+  (aistudio.google.com/docs/terms) antes de abrirlo a usuarios.
+- Prueba en vivo pendiente: no hay clave todavía. Las pruebas unitarias usan
+  respuestas simuladas con el formato documentado.
+
+### Prueba en vivo con SearXNG (14-dic, PC, qwen2.5:3b)
+
+- "¿Quién fue el arquitecto de la Mezquita de Córdoba en la ampliación de
+  Almanzor?" → `buscó fuera (5 resultados)` (puntaje −6,7, ningún término
+  cubierto). Los resultados no daban el nombre y el modelo lo dijo, pero
+  atribuyó fechas al "contexto documental" cuando venían de la web: la
+  atribución sigue siendo poco fiable con el 3B.
+- "¿Dónde está el oppidum de Giribaile?" → solo corpus interno, sin búsqueda.
+
+### Añadir otro proveedor
 
 Un adaptador con `name` y `async search(query, max_results) ->
 WebSearchResult(items, searches_used)` que lance `WebSearchError(mensaje,
@@ -203,7 +282,11 @@ status_code)` en los fallos, registrado en `build_provider`. Todo lo demás
 | `WEB_SEARCH_MIN_SUPPORTING_BLOCKS` | `1` | 1–32 |
 | `WEB_SEARCH_SUBJECT_COVERAGE` | `0.8` | [0, 1] |
 
-| `WEB_SEARCH_PROVIDER` | `none` | `none`, `fake` (+ el real en la fase 2) |
+| `WEB_SEARCH_PROVIDER` | `none` | `none`, `fake`, `searxng`, `gemini` |
+| `WEB_SEARCH_SEARXNG_URL` | `http://searxng:8080` | URL http(s) de SearXNG |
+| `WEB_SEARCH_SEARXNG_LANGUAGE` | `es` | `es`, `es-ES`, `all`, `auto`… |
+| `GEMINI_API_KEY` | vacío | obligatoria con `gemini` (compartida con `DEFAULT_PROVIDER=gemini`) |
+| `WEB_SEARCH_GEMINI_MODEL` | `gemini-3.1-flash-lite` | id de modelo con grounding |
 | `WEB_SEARCH_MAX_RESULTS` | `5` | 1–10 |
 | `WEB_SEARCH_MAX_SNIPPET_CHARS` | `1200` | 100–8000 |
 | `WEB_SEARCH_TIMEOUT_SECONDS` | `20` | 1–120 |
