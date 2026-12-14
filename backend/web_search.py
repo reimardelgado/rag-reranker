@@ -8,12 +8,11 @@ turns that decision into an outcome for one chat turn:
 * an abstention message, when the corpus is not enough and the web is off or
   unavailable (decision of 2026-12-09).
 
-Everything here is the same whatever provider is chosen later (Gemini API,
-Vertex AI or SearXNG): the cache, the daily/monthly budget, the circuit
+Everything here is the same whatever the provider: the cache, the daily/monthly budget, the circuit
 breaker, the timeout, the runtime switch and the user's explicit request
 ("busca en internet ...").  A provider is an adapter that returns
-:class:`WebSearchResult`; the only one today is a fake used for tests and
-demos (``WEB_SEARCH_PROVIDER=fake``).
+:class:`WebSearchResult`: ``searxng`` and ``gemini`` live in
+:mod:`web_search_providers`; ``fake`` is an offline one for tests and demos.
 
 Shadow mode (the default) keeps the phase-1 behaviour: log only.
 """
@@ -109,7 +108,9 @@ class FakeWebSearchProvider:
 
 # ================== Configuration ==================
 
-_PROVIDERS = ("none", "fake")
+_PROVIDERS = ("none", "fake", "searxng", "gemini")
+DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite"
+DEFAULT_SEARXNG_URL = "http://searxng:8080"
 
 
 @dataclass(frozen=True)
@@ -127,6 +128,10 @@ class WebSearchConfig:
     breaker_cooldown_seconds: int = 300
     admin_token: str | None = None
     fake_fail_status: int | None = None
+    searxng_url: str = DEFAULT_SEARXNG_URL
+    searxng_language: str = "es"
+    gemini_model: str = DEFAULT_GEMINI_MODEL
+    gemini_api_key: str | None = dataclasses.field(default=None, repr=False)
 
     @classmethod
     def from_environ(cls, environ: Mapping[str, str]) -> "WebSearchConfig":
@@ -166,6 +171,25 @@ class WebSearchConfig:
         fail_raw = raw("WEB_SEARCH_FAKE_FAIL_STATUS")
         fake_fail_status = integer("WEB_SEARCH_FAKE_FAIL_STATUS", 0, 400, 599) if fail_raw else None
 
+        searxng_url = raw("WEB_SEARCH_SEARXNG_URL") or cls.searxng_url
+        if not re.fullmatch(r"https?://[^\s/]+(/\S*)?", searxng_url):
+            raise gate.WebSearchConfigError(
+                f"WEB_SEARCH_SEARXNG_URL debe ser una URL http(s): {searxng_url!r}"
+            )
+        searxng_language = raw("WEB_SEARCH_SEARXNG_LANGUAGE") or cls.searxng_language
+        if not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z]{2})?|all|auto", searxng_language):
+            raise gate.WebSearchConfigError(
+                f"WEB_SEARCH_SEARXNG_LANGUAGE inválido: {searxng_language!r} (p. ej. es, es-ES, all, auto)"
+            )
+        gemini_model = raw("WEB_SEARCH_GEMINI_MODEL") or cls.gemini_model
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{1,80}", gemini_model):
+            raise gate.WebSearchConfigError(f"WEB_SEARCH_GEMINI_MODEL inválido: {gemini_model!r}")
+        gemini_api_key = raw("GEMINI_API_KEY")
+        if gemini_api_key is not None and any(ord(c) < 0x21 or ord(c) == 0x7F for c in gemini_api_key):
+            raise gate.WebSearchConfigError("GEMINI_API_KEY contiene espacios o caracteres de control")
+        if provider == "gemini" and gemini_api_key is None:
+            raise gate.WebSearchConfigError("WEB_SEARCH_PROVIDER=gemini necesita GEMINI_API_KEY")
+
         return cls(
             gate=gate.WebSearchGateConfig.from_environ(environ),
             provider=provider,
@@ -182,12 +206,24 @@ class WebSearchConfig:
             ),
             admin_token=admin_token,
             fake_fail_status=fake_fail_status,
+            searxng_url=searxng_url,
+            searxng_language=searxng_language,
+            gemini_model=gemini_model,
+            gemini_api_key=gemini_api_key,
         )
 
 
 def build_provider(config: WebSearchConfig) -> WebSearchProvider | None:
     if config.provider == "fake":
         return FakeWebSearchProvider(fail_status=config.fake_fail_status)
+    if config.provider in ("searxng", "gemini"):
+        try:
+            from backend import web_search_providers as providers
+        except ImportError:  # Docker runs the backend modules as top-level imports.
+            import web_search_providers as providers
+        if config.provider == "searxng":
+            return providers.SearxngWebSearchProvider(config.searxng_url, config.searxng_language)
+        return providers.GeminiWebSearchProvider(config.gemini_api_key or "", config.gemini_model)
     return None
 
 
