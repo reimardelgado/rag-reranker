@@ -1,0 +1,22 @@
+# SearXNG para la búsqueda web del RAG (WEB_SEARCH_PROVIDER=searxng).
+# Solo lo usa el backend dentro de la red de Docker; el puerto 8089 se publica
+# únicamente en 127.0.0.1 para pruebas. Ver docs/web-search-gate.md.
+use_default_settings: true
+
+general:
+  instance_name: "rag-reranker"
+
+server:
+  # La clave real llega por la variable SEARXNG_SECRET (docker-compose.yml).
+  secret_key: "se-sustituye-por-SEARXNG_SECRET"
+  # Instancia privada: sin limitador (necesitaría Valkey) ni proxy de imágenes.
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  # El backend pide /search?format=json: sin "json" SearXNG responde 403.
+  formats:
+    - html
+    - json
