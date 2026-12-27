@@ -5,6 +5,9 @@ backend/.env
 # Chroma runtime database (bind-mounted, ~35 MB)
 /chroma_data/
 
+# Backend settings database (bind-mounted at /app/data)
+/backend_data/
+
 # Python bytecode and caches
 __pycache__/
 *.pyc

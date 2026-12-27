@@ -81,13 +81,17 @@ _ISOLATED_ENV_PREFIXES = (
 
 
 @pytest.fixture(autouse=True)
-def _isolate_from_dotenv(monkeypatch):
+def _isolate_from_dotenv(monkeypatch, tmp_path):
     """Keep the local .env out of the tests.
 
     ``load_dotenv()`` runs when ``backend.config`` and ``backend.app`` are
     imported, so a developer's .env (for example ``GROUNDED_IMAGE_SHADOW=true``
     during the shadow phase) would otherwise leak into os.environ and change the
     composition the tests observe.
+
+    The settings store also gets a per-test database, so importing the app
+    never writes the default ``/app/data/settings.db`` (on Windows that is the
+    drive root).
     """
     import os
 
@@ -97,6 +101,7 @@ def _isolate_from_dotenv(monkeypatch):
     for name in list(os.environ):
         if name.startswith(_ISOLATED_ENV_PREFIXES):
             monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SETTINGS_DB_PATH", str(tmp_path / "settings.db"))
 
 
 def _load_app(monkeypatch, module_name="rag_backend_contract_app"):
