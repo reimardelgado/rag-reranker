@@ -496,7 +496,8 @@ def openai_response(model: str, content: str) -> dict:
 def _openai_error(error: ProviderError, request_id: str) -> dict[str, object]:
     return {
         "error": {
-            "message": str(error),
+            # Never echo the provider's own text: clients get a fixed message.
+            "message": "No se pudo completar la respuesta. Inténtalo de nuevo más tarde.",
             "type": "provider_error",
             "code": error.code,
         },

@@ -43,12 +43,12 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 try:
     from backend import rate_limit, settings_store
     from backend.chat_contracts import ChatCompletionRequest
-    from backend.sites import SiteRegistry, key_fingerprint
+    from backend.sites import SiteRegistry, key_fingerprint, normalise_origin
 except ImportError:  # Docker runs the backend modules as top-level imports.
     import rate_limit
     import settings_store
     from chat_contracts import ChatCompletionRequest
-    from sites import SiteRegistry, key_fingerprint
+    from sites import SiteRegistry, key_fingerprint, normalise_origin
 
 WIDGET_PREFIX = "/widget/v1"
 SECRET_ENV = "WIDGET_SESSION_SECRET"
@@ -439,7 +439,7 @@ def create_widget_router(
     @guarded
     async def widget_frame(request: Request):
         site = site_for_key(request.query_params.get("key"))
-        ancestors = " ".join(site.allowed_origins) or "'none'"
+        ancestors = " ".join(_safe_origins(site.allowed_origins)) or "'none'"
         headers = {
             "Content-Security-Policy": f"frame-ancestors {ancestors}",
             "X-Content-Type-Options": "nosniff",
@@ -472,3 +472,17 @@ def _opaque(log: logging.Logger, site_id: str, cause: str | None, error_id: str 
         log.error("[widget] error en el chat del sitio %s: %s (error_id=%s)", site_id, cause, error_id)
     return JSONResponse(status_code=502, content={"detail": OPAQUE_ERROR, "error_id": error_id},
                         headers=_NO_STORE)
+
+
+def _safe_origins(origins) -> list[str]:
+    """Re-validate stored origins before they reach a response header.
+
+    A hand-edited row must never inject extra CSP directives.
+    """
+    safe = []
+    for origin in origins:
+        try:
+            safe.append(normalise_origin(origin))
+        except Exception:
+            continue
+    return safe
