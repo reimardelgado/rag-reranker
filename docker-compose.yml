@@ -45,9 +45,15 @@ services:
       # Ajustes gestionados por el administrador (p. ej. el interruptor de la
       # búsqueda web). Persisten en ./backend_data (ver docs/web-search-gate.md).
       - SETTINGS_DB_PATH=/app/data/settings.db
+      # Chat incrustable y panel de administración ya compilados (scripts/build-frontend.*).
+      # Ver docs/widget/puesta-en-marcha.md.
+      - WIDGET_DIST_DIR=/app/widget/dist
+      - ADMIN_DIST_DIR=/app/admin/dist
     volumes:
       - ./backend/docs:/app/docs
       - ./backend_data:/app/data
+      - ./widget/dist:/app/widget/dist:ro
+      - ./admin/dist:/app/admin/dist:ro
     depends_on:
       - chroma
       - ollama

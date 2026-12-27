@@ -20,6 +20,21 @@ Sistema RAG (Retrieval-Augmented Generation) con búsqueda híbrida (densa + lé
 
 ---
 
+## Chatbot para otras webs
+
+El asistente se puede poner en cualquier web (HTML, WordPress, Moodle, React, Vue,
+Angular...) pegando una línea de código, y se gestiona desde un panel de
+administración.
+
+- **Para quien lo instala en su web:** [guía de integración](docs/widget/README.md)
+  (en español, sin conocimientos técnicos).
+- **Para quien opera el servidor:** [puesta en marcha](docs/widget/puesta-en-marcha.md)
+  (variables, compilación, primer administrador y primer sitio, HTTPS, copias de
+  seguridad).
+- **Panel de administración:** [docs/admin.md](docs/admin.md).
+
+---
+
 ## Servicios Docker
 
 | Servicio | Puerto | Descripción |
