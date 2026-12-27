@@ -6,12 +6,14 @@ import hashlib
 import string
 import logging
 import time
+import uuid
 from typing import List, Optional
 from functools import lru_cache
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 import httpx
 import asyncio
@@ -23,6 +25,7 @@ import threading
 try:
     from backend import retrieval as retrieval_core
     from backend import web_search
+    from backend.admin_auth import require_admin
     from backend.llm_mode import LLMMode
     from backend.api.composition import build_grounded_image_composition
     from backend.api.chat import (
@@ -38,6 +41,7 @@ try:
 except ImportError:  # Docker runs this module as top-level ``app``.
     import retrieval as retrieval_core
     import web_search
+    from admin_auth import require_admin
     from llm_mode import LLMMode
     from api.composition import build_grounded_image_composition
     from api.chat import (
@@ -107,16 +111,42 @@ if not GEM_BASE.endswith("/"):
     raise RuntimeError("GEM_BASE debe terminar con '/'. Ej: https://.../v1beta/openai/")
 
 # ================== App & Middleware ==================
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("rag-pro")
+
+
+def cors_settings(raw: Optional[str]) -> tuple:
+    """``(origins, allow_credentials)`` from ``CORS_ALLOW_ORIGINS``.
+
+    Unset or empty: no cross-origin access (Open WebUI calls server-to-server).
+    ``*`` allows any origin but never with credentials; explicit origins do.
+    """
+    origins = [o.strip() for o in (raw or "").split(",") if o.strip()]
+    if "*" in origins:
+        logger.warning(
+            "[CORS] CORS_ALLOW_ORIGINS contiene '*': se permite cualquier origen "
+            "sin credenciales. Usa una lista explícita de orígenes en producción."
+        )
+        return ["*"], False
+    return origins, bool(origins)
+
+
+def _error_id(message: str) -> str:
+    """Log the current exception with an opaque id and return the id."""
+    error_id = uuid.uuid4().hex
+    logger.exception("%s (error_id=%s)", message, error_id)
+    return error_id
+
+
+_CORS_ORIGINS, _CORS_CREDENTIALS = cors_settings(os.getenv("CORS_ALLOW_ORIGINS"))
 app = FastAPI(title="RAG Backend – Denso + Léxico + Gemini/Ollama")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ALLOW_ORIGINS", "*").split(","),
-    allow_credentials=True,
+    allow_origins=_CORS_ORIGINS,
+    allow_credentials=_CORS_CREDENTIALS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-logger = logging.getLogger("rag-pro")
 
 # ================== Chroma ==================
 chroma_client = chromadb.HttpClient(
@@ -529,7 +559,7 @@ def _backfill_doc_sha256(filename: str, doc_sha256: str) -> int:
         return 0
 
 
-@app.post("/ingest")
+@app.post("/ingest", dependencies=[Depends(require_admin)])
 async def ingest_pdf(file: UploadFile = File(...), ocr: bool = Form(False),
                      force: bool = Form(False)):
     if not file.filename.lower().endswith(".pdf"):
@@ -626,13 +656,15 @@ async def answer(req: AnswerRequest):
 
     try:
         text = await call_llm_with_fallback(req.model, prompt, req.temperature)
-    except Exception as e:
-        from fastapi.responses import JSONResponse
-        logger.exception("Error en LLM")
+    except Exception:
+        # El texto de la excepción puede incluir URLs, claves o respuestas del
+        # proveedor: solo va al log, con un error_id para correlacionarlo.
+        error_id = _error_id("Error en LLM")
         return JSONResponse(status_code=502, content={
             "query": req.query,
-            "answer": f"Error al consultar el LLM: {type(e).__name__}: {e}",
-            "contexts": final_blocks, "model": req.model
+            "answer": "No se pudo generar la respuesta. Inténtalo de nuevo más tarde.",
+            "contexts": final_blocks, "model": req.model,
+            "error_id": error_id,
         })
 
     # ── Añadir fuentes ────────────────────────────────────────────
@@ -682,7 +714,7 @@ def retrieve_hybrid(req: HybridRetrieveRequest):
     return {"query": req.query, "top_k": req.top_k, "contexts": fused}
 
 # ---------- Rebuild BM25 ----------
-@app.post("/rebuild_bm25")
+@app.post("/rebuild_bm25", dependencies=[Depends(require_admin)])
 def rebuild_bm25(batch: int = 1000, cap: Optional[int] = None):
     t0 = time.time()
     try:
@@ -690,24 +722,30 @@ def rebuild_bm25(batch: int = 1000, cap: Optional[int] = None):
         return {"ok": BM25 is not None, "docs_indexed": docs,
                 "seconds": round(time.time() - t0, 2),
                 "cap": (BM25_CAP or None) if cap is None else (cap or None)}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Fallo BM25: {e}")
+    except Exception:
+        error_id = _error_id("[BM25] Fallo al reconstruir el índice")
+        return JSONResponse(status_code=500, content={
+            "detail": "No se pudo reconstruir el índice BM25.", "error_id": error_id,
+        })
 
 @app.get("/bm25_status")
 def bm25_status():
     return {"ready": BM25 is not None, "docs_indexed": len(LEX_CORPUS)}
 
 # ---------- Rerank test ----------
-@app.post("/rerank_test")
+@app.post("/rerank_test", dependencies=[Depends(require_admin)])
 def rerank_test(req: RerankTestRequest):
     try:
         out = rerank_blocks(req.query, req.blocks, keep_top_k=req.top_k)
         return {"query": req.query, "top_k": req.top_k, "contexts": out}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Re-ranker error: {e}")
+    except Exception:
+        error_id = _error_id("[reranker] Fallo en /rerank_test")
+        return JSONResponse(status_code=500, content={
+            "detail": "Error en el re-ranker.", "error_id": error_id,
+        })
 
 # ---------- Retrieve debug ----------
-@app.post("/retrieve_debug")
+@app.post("/retrieve_debug", dependencies=[Depends(require_admin)])
 def retrieve_debug(req: RetrieveRequest):
     return retrieval_core.retrieve_debug_data(
         req.query,
