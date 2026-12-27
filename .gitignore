@@ -42,3 +42,7 @@ backend/docs/*.pdf
 
 # Registros de scripts/windows/actualizar-sistema.ps1
 /logs/
+
+# Widget frontend (build output and dependencies)
+widget/node_modules/
+widget/dist/
