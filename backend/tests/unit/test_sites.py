@@ -95,6 +95,48 @@ def test_update_origins_enable_disable_rotate_are_audited(registry):
     assert all(r["actor"] == "admin" and r["scope"] == "site:portal-a" for r in audit[1:])
 
 
+def test_set_name_is_audited_and_validated(registry, db):
+    registry.create("a", "A", [], actor="cli")
+    assert registry.set_name("a", "  Museo  ", actor="ana").name == "Museo"
+    latest = registry.store.list_audit(1)[0]
+    assert (latest["key"], latest["old_value"], latest["new_value"], latest["actor"]) == (
+        "site.name", "A", "Museo", "ana")
+    before = snapshot(db)
+    with pytest.raises(sites.SiteError):
+        registry.set_name("a", "", actor="ana")
+    assert registry.set_name("a", "Museo", actor="ana").name == "Museo"  # no-op
+    assert snapshot(db) == before
+
+
+def test_update_applies_several_fields_at_once(registry):
+    registry.create("a", "A", [], actor="cli")
+    site = registry.update("a", name="B", origins=["https://A.example"], enabled=False, actor="ana")
+    assert (site.name, site.allowed_origins, site.enabled) == ("B", ("https://a.example",), False)
+    keys = [r["key"] for r in reversed(registry.store.list_audit(10))][1:]
+    assert keys == ["site.name", "site.allowed_origins", "site.enabled"]
+
+
+def test_update_rejection_changes_nothing(registry, db):
+    registry.create("a", "A", [], actor="cli")
+    before = snapshot(db)
+    for kwargs in ({"name": "B", "origins": ["https://*.x"]}, {"name": "B", "enabled": "no"}):
+        with pytest.raises(sites.SiteError):
+            registry.update("a", actor="ana", **kwargs)
+    with pytest.raises(sites.SiteNotFoundError):
+        registry.update("zz", name="B", actor="ana")
+    assert snapshot(db) == before
+
+
+def test_update_inside_a_caller_transaction_rolls_back_together(registry, db):
+    registry.create("a", "A", [], actor="cli")
+    before = snapshot(db)
+    with pytest.raises(RuntimeError):
+        with registry.store.write_transaction() as conn:
+            assert registry.update("a", name="B", actor="ana", conn=conn).name == "B"
+            raise RuntimeError("fallo posterior")
+    assert snapshot(db) == before
+
+
 def test_noop_changes_write_no_audit(registry):
     registry.create("a", "A", ["https://a.example"], actor="cli")
     registry.set_enabled("a", True, actor="cli")

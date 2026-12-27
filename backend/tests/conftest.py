@@ -79,7 +79,8 @@ _ISOLATED_ENV_PREFIXES = (
     "CHAT_SOURCES_DISPLAY",
     # Secrets and access settings: a real .env value would change auth
     # behaviour (e.g. the watcher would send a token header).
-    "ADMIN_API_TOKEN",
+    "ADMIN_",  # ADMIN_API_TOKEN, ADMIN_COOKIE_INSECURE, ADMIN_MAX_UPLOAD_MB, ADMIN_DIST_DIR
+    "PUBLIC_BASE_URL",
     "CORS_ALLOW_ORIGINS",
     "WIDGET_",
 )
