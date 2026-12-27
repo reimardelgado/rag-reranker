@@ -1,0 +1,27 @@
+{
+  "name": "asistente-ibero-admin",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Panel de administración del Asistente Íbero UJA: sitios, apariencia con vista previa, funciones, contenido, usuarios y registro.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource/alegreya": "6.0.1",
+    "@fontsource/alegreya-sans": "6.0.1",
+    "@fontsource/atkinson-hyperlegible": "6.0.0",
+    "@fontsource/red-hat-mono": "6.0.0",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "2.10.6",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

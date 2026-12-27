@@ -28,6 +28,8 @@ export interface AppProps {
   api: WidgetApi;
   storage: Storage | null;
   bridge?: Bridge;
+  /** Element that receives the theme tokens (default: this document's <html>). */
+  themeRoot?: HTMLElement;
 }
 
 const DEFAULT_NAME = "Asistente Íbero UJA";
@@ -55,7 +57,7 @@ function sourcesDisplay(value: unknown): SourcesDisplay {
   return value === "hidden" || value === "list" ? value : "collapsed";
 }
 
-export function App({ siteKey, mode, api, storage, bridge }: AppProps) {
+export function App({ siteKey, mode, api, storage, bridge, themeRoot }: AppProps) {
   const [state, setState] = useState<ConfigState>({ status: "loading" });
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadConversation(storage, siteKey));
   const [phase, setPhase] = useState<Phase>("idle");
@@ -85,7 +87,7 @@ export function App({ siteKey, mode, api, storage, bridge }: AppProps) {
       .then((cfg) => {
         if (cancelled) return;
         const theme = resolveTheme(cfg.theme);
-        applyTheme(document.documentElement, theme);
+        applyTheme(themeRoot ?? document.documentElement, theme);
         setState({ status: "ready", config: cfg, theme });
         bridge?.send(
           makeMessage("ready", {
