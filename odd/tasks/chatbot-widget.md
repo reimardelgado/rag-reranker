@@ -30,7 +30,7 @@ Branch `feat/chatbot-widget` (from `dev` bc2b1a1). Architecture map: Engram `arc
 | T6 | S3, S6, S7, S11, S12 | done — T6a backend (verify PASS) + T6b panel workbench — admin API + local login + admin panel (features, sites, snippet, content, audit) | 7bff971, b9c91fb |
 | T7 | S5, S9 | done — `docs/widget/` integrator docs (Spanish), demo page, compose service | 70c0ac1 |
 | T8 | S4 | done — T8a gap fixes (verify PASS) + T8b impeccable finish review (degraded inline; fix → ship) + DESIGN.md | 49203ea, a35dadf, 1a80c68 |
-| T9 | S1, S2, S12 | done — polish: styled unavailable page, friendly HTML 429 on /frame, AA gate only for changed theme | — |
+| T9 | S1, S2, S12 | done — polish: styled unavailable page, friendly HTML 429 on /frame, AA gate only for changed theme | 6ba168c |
 
 ## Log
 
