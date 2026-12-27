@@ -52,3 +52,4 @@ Branch `feat/chatbot-widget` (from `dev` bc2b1a1). Architecture map: Engram `arc
 - **L15** (user, after a live test against the real backend with two sites: Cerámica íbera and an institutional palette): "ya quedaron bien los 3 escenarios y me parece muy bien el resultado"
 - **L16** (user): "continua con lo que sigue" → T9 minor pending items + PR plan (no push without explicit permission).
 - **L17** (T9): styled unavailable page, HTML 429 on /frame with Retry-After, AA gate only when the theme is dirty plus a stored-failure notice; backend 932, admin 44 tests.
+- **L18** (user chose "7 PRs encadenados"): published stacked on `dev`: #15 settings-security, #16 widget-api, #17 widget, #18 admin-api, #19 admin-ui, #20 docs-delivery, #21 final (feat/chatbot-widget). No CI configured on the repo.
