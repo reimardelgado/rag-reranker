@@ -556,6 +556,16 @@ solo deja la decisión en el log (`[web-gate]`); con
 o se abstiene. `GET/POST /admin/web-search` cambia el modo en caliente (requiere
 `WEB_SEARCH_ADMIN_TOKEN`). Ver [docs/web-search-gate.md](docs/web-search-gate.md).
 
+### Widget incrustable (`/widget/v1`)
+
+API pública del chatbot que se instala en otros sitios: sitios con clave pública y
+orígenes permitidos, configuración por sitio (nombre, saludo, tono, apariencia y
+colores, fuentes, búsqueda web, límite de solicitudes), sesiones firmadas y chat
+en streaming. Está desactivada mientras no definas `WIDGET_SESSION_SECRET` (todas
+sus rutas responden `404`). Los sitios se gestionan con
+`python -m backend.sites`. Referencia completa en
+[docs/widget-api.md](docs/widget-api.md).
+
 ---
 
 ## 11. Modelos locales con Ollama (despliegue local/VPS)
