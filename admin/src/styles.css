@@ -909,7 +909,18 @@ main:focus {
 
 .savebar__actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--s2);
+}
+
+.save-blocked {
+  margin: 0;
+  max-width: 42ch;
+  color: var(--warn);
+  font-weight: 700;
+  font-size: 13px;
 }
 
 .save-error {

@@ -107,11 +107,12 @@ describe("Workbench · Apariencia", () => {
   });
 
   it("saves only the changed keys and shows the server 422 text", async () => {
+    // The server stays authoritative: a draft that passes the client check can still be rejected.
     const calls = mount("apariencia", {
       "PATCH /admin/v1/sites/museo": () => json(422, { detail: AA_DETAIL }),
     });
     await waitFor(() => expect(root.querySelector("#color-on_primary")).not.toBeNull());
-    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-primary")!, "#d9b48f"));
+    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-primary")!, "#004b87"));
     await waitFor(() => expect(root.textContent).toContain("Cambios sin guardar"));
     const save = [...root.querySelectorAll("button")].find((b) => b.textContent === "Guardar")!;
     await act(async () => save.click());
@@ -119,9 +120,33 @@ describe("Workbench · Apariencia", () => {
     const patch = calls.find((c) => c.method === "PATCH")!;
     expect(patch.headers["x-csrf-token"]).toBe("csrf-1");
     expect(patch.body).toEqual({
-      settings: { "site.theme": { preset: "ceramica", colors: { primary: "#d9b48f" }, logo_url: "", position: "bottom-right" } },
+      settings: { "site.theme": { preset: "ceramica", colors: { primary: "#004b87" }, logo_url: "", position: "bottom-right" } },
     });
     expect(root.textContent).toContain("Cambios sin guardar");
+  });
+
+  it("disables Guardar while a client-side AA check fails and says why", async () => {
+    const calls = mount("apariencia");
+    await waitFor(() => expect(root.querySelector("#color-header_text")).not.toBeNull());
+    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-header_text")!, "#7b5d47"));
+    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-primary")!, "#d9b48f"));
+    await waitFor(() => expect(root.textContent).toContain("Cambios sin guardar"));
+    const save = () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Guardar")!;
+    expect(save().disabled).toBe(true);
+    const reason = root.querySelector("#save-blocked")!;
+    expect(reason.textContent).toBe(
+      "Corrige el contraste de: Texto sobre principal sobre Principal, Texto de cabecera sobre Fondo de cabecera.",
+    );
+    expect(save().getAttribute("aria-describedby")).toBe("save-blocked");
+    await act(async () => save().click());
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+
+    // Fixing every pair enables it again.
+    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-header_text")!, "#1e1712"));
+    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-primary")!, "#004b87"));
+    await waitFor(() => expect(save().disabled).toBe(false));
+    expect(root.querySelector("#save-blocked")).toBeNull();
+    expect(save().hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("Descartar restores the saved values", async () => {

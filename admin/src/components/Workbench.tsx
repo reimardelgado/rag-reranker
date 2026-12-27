@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { AdminApi, SettingsMap, SiteDetail } from "../lib/api";
-import { aaWarnings } from "../lib/aa";
+import { COLOR_LABELS, aaWarnings } from "../lib/aa";
 import { changedKeys, diff } from "../lib/draft";
 import type { Values } from "../lib/draft";
 import { APPEARANCE_KEYS, baseValues, cleanValues, publicConfig } from "../lib/settings";
@@ -96,6 +96,12 @@ function Editor(props: WorkbenchProps & { loaded: Loaded; onLoaded: (l: Loaded) 
   const theme = draft["site.theme"] as ThemeValue;
   const warnings = aaWarnings(theme);
   const config = publicConfig(draft);
+  // Client-side AA gate: Guardar stays disabled while a pair fails. The server
+  // still validates every save and remains authoritative.
+  const blocked =
+    warnings.length > 0
+      ? `Corrige el contraste de: ${warnings.map((w) => `${COLOR_LABELS[w.fg]} sobre ${COLOR_LABELS[w.bg]}`).join(", ")}.`
+      : "";
 
   // Server-side check of the appearance draft, only on blur (no keystrokes).
   const validateOnServer = () => {
@@ -124,7 +130,7 @@ function Editor(props: WorkbenchProps & { loaded: Loaded; onLoaded: (l: Loaded) 
   useEffect(() => () => clearTimeout(checkTimer.current), []);
 
   const save = async () => {
-    if (!dirty || saving) return;
+    if (!dirty || saving || blocked) return;
     setSaving(true);
     setSaveError("");
     const changes = diff(base, clean);
@@ -190,10 +196,22 @@ function Editor(props: WorkbenchProps & { loaded: Loaded; onLoaded: (l: Loaded) 
               </p>
             )}
             <div class="savebar__actions">
+              {blocked && (
+                <p id="save-blocked" class="save-blocked" aria-live="polite">
+                  {blocked}
+                </p>
+              )}
               <button class="ghost" type="button" onClick={discard} disabled={saving}>
                 Descartar
               </button>
-              <button class="primary" type="button" onClick={save} disabled={saving || !dirty} aria-busy={saving}>
+              <button
+                class="primary"
+                type="button"
+                onClick={save}
+                disabled={saving || !dirty || !!blocked}
+                aria-busy={saving}
+                aria-describedby={blocked ? "save-blocked" : undefined}
+              >
                 {saving ? "Guardando…" : "Guardar"}
               </button>
             </div>

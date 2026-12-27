@@ -634,6 +634,47 @@ def test_global_ip_limit_on_config_and_session(tmp_path):
     _assert_429(h.client.post("/widget/v1/session", json={"key": h.site.public_key}), 20)
 
 
+def test_frame_and_assets_share_a_generous_ip_budget(tmp_path):
+    # 4x WIDGET_IP_RATE_PER_MINUTE: ip_per_minute=2 -> 8 page/asset loads per minute.
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=2)
+    key = h.site.public_key
+    for i in range(4):
+        assert h.client.get(f"/widget/v1/frame?key={key}").status_code == 200, i
+        assert h.client.get("/widget/v1/assets/app.js").status_code == 200, i
+    # The 9th load in the same instant is over budget (refill 8/60 tokens per second).
+    _assert_429(h.client.get(f"/widget/v1/frame?key={key}"), 8)
+    _assert_429(h.client.get("/widget/v1/assets/app.js"), 8)
+    # Unknown keys count too, and the limit answers before the key lookup.
+    _assert_429(h.client.get("/widget/v1/frame?key=nada"), 8)
+    h.clock.now += 7
+    _assert_429(h.client.get("/widget/v1/assets/app.js"), 1)
+    h.clock.now += 1
+    assert h.client.get("/widget/v1/assets/app.js").status_code == 200
+
+
+def test_frame_budget_is_separate_from_the_api_budget(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=1)
+    key = h.site.public_key
+    assert h.client.get(f"/widget/v1/config?key={key}").status_code == 200
+    _assert_429(h.client.get(f"/widget/v1/config?key={key}"), 60)
+    # Page loads still work while the API budget is spent...
+    for _ in range(4):
+        assert h.client.get(f"/widget/v1/frame?key={key}").status_code == 200
+    _assert_429(h.client.get(f"/widget/v1/frame?key={key}"), 15)
+    # ...and spending the page budget does not touch the API budget.
+    h.clock.now += 60
+    assert h.client.get(f"/widget/v1/config?key={key}").status_code == 200
+
+
+def test_frame_and_assets_limit_is_per_ip(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=1)
+    for _ in range(4):
+        assert h.client.get("/widget/v1/assets/app.js").status_code == 200
+    assert h.client.get("/widget/v1/assets/app.js").status_code == 429
+    other = TestClient(h.app, client=("198.51.100.7", 5000))
+    assert other.get("/widget/v1/assets/app.js").status_code == 200
+
+
 # ------------------------------------------------------------ frame and assets
 
 
@@ -680,17 +721,55 @@ def test_frame_placeholder_when_not_built(tmp_path):
     assert _frame_headers(r) == "frame-ancestors https://a.example https://b.example:8443"
 
 
-@pytest.mark.parametrize("query", ["", "?key=nada"])
-def test_frame_unknown_key_404(tmp_path, query):
+UNAVAILABLE_TEXT = "El asistente no está disponible en este sitio"
+
+
+def _assert_unavailable_page(r):
+    """Unknown or disabled key on /frame: a small Spanish HTML page, never raw JSON."""
+    assert r.status_code == 404
+    assert r.headers["content-type"].startswith("text/html")
+    assert r.headers["cache-control"] == "no-store"
+    # No data on the page, so any host may frame it.
+    assert _frame_headers(r) == "frame-ancestors *"
+    assert '<html lang="es">' in r.text
+    assert UNAVAILABLE_TEXT in r.text
+    assert "Not Found" not in r.text and "detail" not in r.text
+    # Self-contained: no scripts, stylesheets, images or other external resources.
+    for marker in ("<script", "<link", "<img", "src=", "href=", "http://", "https://", "url("):
+        assert marker not in r.text.lower()
+    # Nothing about any site leaks into the page.
+    for leak in ("portal-a", "Portal A", "a.example"):
+        assert leak not in r.text
+
+
+@pytest.mark.parametrize("query", ["", "?key=nada", "?key=pk_inexistente"])
+def test_frame_unknown_key_shows_unavailable_page(tmp_path, query):
     h = Harness(tmp_path, dist_dir=_dist(tmp_path))
-    r = h.client.get(f"/widget/v1/frame{query}")
-    assert (r.status_code, r.json()) == (404, GENERIC_404)
+    _assert_unavailable_page(h.client.get(f"/widget/v1/frame{query}"))
 
 
-def test_frame_disabled_site_404(tmp_path):
+def test_frame_disabled_site_shows_unavailable_page(tmp_path):
     h = Harness(tmp_path, dist_dir=_dist(tmp_path))
     h.registry.set_enabled("portal-a", False, actor="t")
-    assert h.client.get(f"/widget/v1/frame?key={h.site.public_key}").status_code == 404
+    r = h.client.get(f"/widget/v1/frame?key={h.site.public_key}")
+    _assert_unavailable_page(r)
+    assert "widget real" not in r.text
+
+
+def test_frame_unavailable_page_identical_for_unknown_and_disabled(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path))
+    unknown = h.client.get("/widget/v1/frame?key=nada")
+    h.registry.set_enabled("portal-a", False, actor="t")
+    disabled = h.client.get(f"/widget/v1/frame?key={h.site.public_key}")
+    assert unknown.text == disabled.text
+    assert dict(unknown.headers) == dict(disabled.headers)
+
+
+def test_api_routes_keep_json_404_for_unknown_key(h):
+    r = h.client.get("/widget/v1/config?key=nada")
+    assert (r.status_code, r.json()) == (404, GENERIC_404)
+    r = h.client.post("/widget/v1/session", json={"key": "nada"})
+    assert (r.status_code, r.json()) == (404, GENERIC_404)
 
 
 def test_assets_served_with_nosniff(tmp_path):

@@ -17,6 +17,9 @@ Default-deny: without ``WIDGET_SESSION_SECRET`` every route answers 404.
   OpenAI ``chat.completion.chunk`` SSE, reusing the chat pipeline with the
   site's tone, sources display and web-search restriction.
 * ``GET  /frame?key=...``  the iframe page; ``GET /assets/<path>`` its files.
+  An unknown or disabled key on ``/frame`` gets a small Spanish HTML page
+  (404) instead of JSON, so the iframe never shows raw text.  Both share a
+  per-IP budget of ``STATIC_RATE_FACTOR`` x the API budget.
 """
 
 from __future__ import annotations
@@ -56,6 +59,8 @@ DIST_ENV = "WIDGET_DIST_DIR"
 IP_RATE_ENV = "WIDGET_IP_RATE_PER_MINUTE"
 SESSION_TTL_SECONDS = 1800
 DEFAULT_IP_PER_MINUTE = 60
+# /frame and /assets: generous, so normal page loads never hit it.
+STATIC_RATE_FACTOR = 4
 MAX_MESSAGES = 20
 MAX_MESSAGE_CHARS = 4000
 MAX_CHAT_BODY_BYTES = 512 * 1024
@@ -96,6 +101,36 @@ PLACEHOLDER_PAGE = """<!doctype html>
 </html>
 """
 
+# Shown inside the iframe for an unknown or disabled key.  Self-contained (no
+# external resources, no site data), so ``frame-ancestors *`` is harmless.
+UNAVAILABLE_PAGE = """<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asistente no disponible</title>
+<style>
+html,body{height:100%;margin:0}
+body{display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;
+background:#f6f5f3;color:#2b2724;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}
+main{max-width:28em}
+p{margin:0}
+</style>
+</head>
+<body>
+<main>
+<p>El asistente no está disponible en este sitio.</p>
+</main>
+</body>
+</html>
+"""
+_UNAVAILABLE_HEADERS = {
+    "Content-Security-Policy": "frame-ancestors *",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Cache-Control": "no-store",
+}
+
 
 class _Rejected(Exception):
     """Short-circuit a widget route with a prepared response."""
@@ -106,6 +141,10 @@ class _Rejected(Exception):
 
 def _not_found() -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": "Not Found"}, headers=_SAFE_HEADERS)
+
+
+def _frame_unavailable() -> HTMLResponse:
+    return HTMLResponse(UNAVAILABLE_PAGE, status_code=404, headers=_UNAVAILABLE_HEADERS)
 
 
 def _unauthorized() -> JSONResponse:
@@ -435,10 +474,16 @@ def create_widget_router(
             return result
         return JSONResponse(result, headers=_NO_STORE)
 
+    def limit_static(request: Request) -> None:
+        limit(f"static:{_client_ip(request)}", ip_per_minute * STATIC_RATE_FACTOR)
+
     @router.get("/frame")
     @guarded
     async def widget_frame(request: Request):
-        site = site_for_key(request.query_params.get("key"))
+        limit_static(request)
+        site = sites.get_by_key(request.query_params.get("key"))
+        if site is None or not site.enabled:
+            return _frame_unavailable()
         ancestors = " ".join(_safe_origins(site.allowed_origins)) or "'none'"
         headers = {
             "Content-Security-Policy": f"frame-ancestors {ancestors}",
@@ -454,8 +499,10 @@ def create_widget_router(
         return HTMLResponse(content, headers=headers)
 
     @router.get("/assets/{asset_path:path}")
-    async def widget_asset(asset_path: str):
-        path = resolve_asset(dist() / "assets", asset_path)
+    @guarded
+    async def widget_asset(request: Request):
+        limit_static(request)
+        path = resolve_asset(dist() / "assets", request.path_params.get("asset_path", ""))
         if path is None:
             return _not_found()
         media_type = _CONTENT_TYPES.get(path.suffix.lower()) or (

@@ -121,4 +121,13 @@ describe("App", () => {
     });
     await waitFor(() => expect(root.textContent).toMatch(/Podrás preguntar de nuevo en 1[12] s\./));
   });
+
+  it("warns on the console when a configured color pair fails AA (real frames)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mount([respond(200, JSON.stringify({ ...CONFIG, theme: { preset: "ceramica", colors: { primary: "#f5e663" } } }))]);
+    await waitFor(() => expect(root.textContent).toContain(CONFIG.greeting));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain("theme.colors.primary");
+    warn.mockRestore();
+  });
 });

@@ -93,4 +93,25 @@ describe("renderPreview", () => {
     expect(container.querySelector("details.sources-box summary")?.textContent).toBe("Fuentes (2)");
     expect(container.textContent).toContain("Al norte de Jaén.");
   });
+
+  it("does not warn on the console about failing AA pairs (the admin shows them)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failing = { ...CONFIG, theme: { preset: "ceramica", colors: { primary: "#f5e663" } } };
+    renderPreview(container, failing, SAMPLE);
+    await waitFor(() => expect(doc.documentElement.dataset.preset).toBe("ceramica"));
+    renderPreview(container, { ...failing, display_name: "Otro" }, SAMPLE);
+    await waitFor(() => expect(container.querySelector("h1")?.textContent).toBe("Otro"));
+    // The failing pair still falls back to the preset color, as in the real widget.
+    expect(doc.documentElement.style.getPropertyValue("--c-action")).toBe("#6b2a1e");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("can opt back into the warnings", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    renderPreview(container, { ...CONFIG, theme: { preset: "ceramica", colors: { primary: "#f5e663" } } }, SAMPLE, {
+      warnTheme: true,
+    });
+    await waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(String(warn.mock.calls[0][0])).toContain("theme.colors.primary");
+  });
 });

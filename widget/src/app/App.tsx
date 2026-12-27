@@ -30,6 +30,8 @@ export interface AppProps {
   bridge?: Bridge;
   /** Element that receives the theme tokens (default: this document's <html>). */
   themeRoot?: HTMLElement;
+  /** Silence resolveTheme's console warnings (the admin preview shows them itself). */
+  quietTheme?: boolean;
 }
 
 const DEFAULT_NAME = "Asistente Íbero UJA";
@@ -57,7 +59,7 @@ function sourcesDisplay(value: unknown): SourcesDisplay {
   return value === "hidden" || value === "list" ? value : "collapsed";
 }
 
-export function App({ siteKey, mode, api, storage, bridge, themeRoot }: AppProps) {
+export function App({ siteKey, mode, api, storage, bridge, themeRoot, quietTheme }: AppProps) {
   const [state, setState] = useState<ConfigState>({ status: "loading" });
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadConversation(storage, siteKey));
   const [phase, setPhase] = useState<Phase>("idle");
@@ -86,7 +88,7 @@ export function App({ siteKey, mode, api, storage, bridge, themeRoot }: AppProps
       .getConfig()
       .then((cfg) => {
         if (cancelled) return;
-        const theme = resolveTheme(cfg.theme);
+        const theme = quietTheme ? resolveTheme(cfg.theme, () => {}) : resolveTheme(cfg.theme);
         applyTheme(themeRoot ?? document.documentElement, theme);
         setState({ status: "ready", config: cfg, theme });
         bridge?.send(
