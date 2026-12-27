@@ -293,7 +293,7 @@ Pills for every control (inputs, Enviar, chips, admin buttons, toasts, the circu
 
 **Composer.** 44px pill input on the lifted field color with a 1.5px border at 55% ink, placeholder in the muted token; Enviar is a 44px wine pill that stays wine at rest; it is disabled only while busy, offline or rate limited (55% opacity). An empty submit only returns the focus to the field.
 
-**States.** Thinking: three wine dots pulsing (static under reduced motion), announced as "<nombre> está escribiendo…". Errors are an "errata" block between double wine rules with a bold title, a sentence naming the problem and recovery, and a Reintentar outline button; the 429 version counts down "Podrás preguntar de nuevo en N s." with Reintentar disabled until zero; offline uses single rules. An unknown key shows "El asistente no está disponible en este sitio".
+**States.** Thinking: three wine dots pulsing (static under reduced motion), announced as "<nombre> está escribiendo…". Errors are an "errata" block between double wine rules with a bold title, a sentence naming the problem and recovery, and a Reintentar outline button; the 429 version counts down "Podrás preguntar de nuevo en N s." with Reintentar disabled until zero; offline uses single rules. An unknown or disabled key gets a self-contained Cerámica íbera status page (clay band, painted seal, no site data): "El asistente no está disponible en este sitio" plus a help line for the page owner. The same shell answers a rate-limited frame with 429: "Hay muchas solicitudes en este momento" / "Vuelve a intentarlo en N segundos.".
 
 **Focus.** 2px ink outline with 2px offset everywhere (header text color on the header, `user_text` in the user bubble, wine on the input). In bubble mode Tab cycles inside the panel and Escape closes it.
 
@@ -304,7 +304,7 @@ Pills for every control (inputs, Enviar, chips, admin buttons, toasts, the circu
 - *Form plus live preview:* every edit re-renders the real widget App inside a same-origin iframe (debounced 150ms) with a sample conversation; no network.
 - *Preset cards:* three radio cards with three color dots and a hint; the selected card has a 1.5px wine border.
 - *Color grid:* for each of the nine keys a 34px swatch picker, the label with "Del estilo" or a "Restablecer" link, and a 96px mono hex field. A failing pair turns both fields to a 2px rust border and adds a rust-wash alert with the measured ratio ("contraste 2,16:1; el mínimo es 4,5:1") and a one-click "Usar #…" fix.
-- *Save bar:* sticky at the bottom only while there are changes: "Cambios sin guardar · n ajustes", Descartar (ghost) and Guardar (primary). Guardar is disabled with the reason "Corrige el contraste de: …" while an AA pair fails.
+- *Save bar:* sticky at the bottom only while there are changes: "Cambios sin guardar · n ajustes", Descartar (ghost) and Guardar (primary). Guardar is disabled with the reason "Corrige el contraste de: …" only while the pending theme change fails an AA pair. If the stored theme already fails, other settings still save (only changed keys are sent) and Apariencia shows a non-blocking notice listing the failing pairs.
 - *Tables* (Usuarios, Registro, Inicio): hairline rows on slip paper, 13px, mono for scopes and keys, before→after with the old value struck through; status pills (Activa, Bloqueada temporalmente, Desactivada).
 - *Dialogs:* 520px slip-paper sheet over an ink scrim with labelled fields, hints and Cancelar/Crear sitio.
 - *Feedback:* ink pill toasts; switches (44×26 track) for on/off settings; a dashed drop zone for PDF upload.

@@ -16,6 +16,7 @@ lo que dice la consola del navegador.
 - [«El asistente no está disponible en este sitio»](#el-asistente-no-está-disponible-en-este-sitio)
 - [El chat muestra {"detail": "Not Found"}](#el-chat-muestra-detail-not-found)
 - [«Has enviado muchas preguntas seguidas»](#has-enviado-muchas-preguntas-seguidas)
+- [«Hay muchas solicitudes en este momento»](#hay-muchas-solicitudes-en-este-momento)
 - [El chat incrustado se ve aplastado](#el-chat-incrustado-se-ve-aplastado)
 - [En una aplicación (React, Vue, Angular) el chat no vuelve a aparecer](#en-una-aplicación-react-vue-angular-el-chat-no-vuelve-a-aparecer)
 - [La web usa https y el asistente http](#la-web-usa-https-y-el-asistente-http)
@@ -78,8 +79,10 @@ Content Security Policy directive: "frame-ancestors https://otra-web.es"
 
 ## «El asistente no está disponible en este sitio»
 
-Dentro del panel, del bloque o de la página completa aparece solo la frase «El
-asistente no está disponible en este sitio».
+Dentro del panel, del bloque o de la página completa aparece una página con los
+colores del asistente y el aviso «El asistente no está disponible en este sitio»,
+seguido de «Si eres responsable de esta página, revisa la clave del sitio y los
+dominios permitidos en el panel de administración.»
 
 **Causa:** el servidor no acepta la clave de tu sitio. Puede ser que:
 
@@ -126,6 +129,19 @@ ponerlo entre 1 y 120 por minuto).
 Si el límite se alcanza al **abrir** el chat, en lugar de ese aviso puede salir «No se
 pudo cargar el asistente. Recarga la página para intentarlo de nuevo.». Espera un
 minuto y recarga.
+
+## «Hay muchas solicitudes en este momento»
+
+En lugar del chat aparece una página con los colores del asistente y el aviso «Hay
+muchas solicitudes en este momento», seguido de «Vuelve a intentarlo en N segundos.»
+
+**Causa:** desde tu conexión se cargó el chat muchísimas veces en un minuto (el límite
+de carga es 4 veces el de las preguntas al servidor). Suele pasar al recargar la página
+muchas veces seguidas o cuando muchas personas comparten la misma conexión.
+
+**Qué hacer:** espera los segundos que indica y recarga la página. Si pasa a menudo con
+uso normal, pide al administrador que suba `WIDGET_IP_RATE_PER_MINUTE` (ver
+[Puesta en marcha](puesta-en-marcha.md)).
 
 ## El chat incrustado se ve aplastado
 
@@ -236,4 +252,4 @@ Content-Security-Policy: default-src 'self'; script-src 'self' https://chat.ejem
 | «Sin conexión. Comprueba tu conexión a internet y vuelve a intentarlo.» | El dispositivo no tiene internet. | Revisa la conexión y pulsa **Reintentar**. |
 | «No se pudo cargar el asistente. Recarga la página para intentarlo de nuevo.» | El chat no pudo arrancar (el servidor no respondió o se superó el límite al abrirlo). | Espera un minuto y recarga la página. |
 | «El asistente todavía no está disponible en este servidor. Vuelve a intentarlo más tarde.» | El servidor no tiene instalada la parte visual del chat. | Avisa al administrador. |
-| `{"detail":"Demasiadas solicitudes. Espera un momento y vuelve a intentarlo."}` en lugar del chat | Desde tu conexión se cargó el chat muchísimas veces en un minuto (el límite de carga es 4 veces el de las preguntas al servidor). | Espera un minuto y recarga. |
+| «Hay muchas solicitudes en este momento. Vuelve a intentarlo en N segundos.» en lugar del chat | Desde tu conexión se cargó el chat muchísimas veces en un minuto (el límite de carga es 4 veces el de las preguntas al servidor). | Espera los segundos que indica y recarga. Ver [«Hay muchas solicitudes en este momento»](#hay-muchas-solicitudes-en-este-momento). |

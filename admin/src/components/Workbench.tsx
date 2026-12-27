@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { AdminApi, SettingsMap, SiteDetail } from "../lib/api";
 import { COLOR_LABELS, aaWarnings } from "../lib/aa";
+import type { AaWarning } from "../lib/aa";
 import { changedKeys, diff } from "../lib/draft";
 import type { Values } from "../lib/draft";
 import { APPEARANCE_KEYS, baseValues, cleanValues, publicConfig } from "../lib/settings";
@@ -69,6 +70,10 @@ export function Workbench({ api, scope, tab, onDirtyChange, onSiteChanged }: Wor
   );
 }
 
+function pairList(warnings: AaWarning[]): string {
+  return warnings.map((w) => `${COLOR_LABELS[w.fg]} sobre ${COLOR_LABELS[w.bg]}`).join(", ");
+}
+
 function Editor(props: WorkbenchProps & { loaded: Loaded; onLoaded: (l: Loaded) => void }) {
   const { api, scope, tab, loaded } = props;
   const toast = useToast();
@@ -95,12 +100,16 @@ function Editor(props: WorkbenchProps & { loaded: Loaded; onLoaded: (l: Loaded) 
 
   const theme = draft["site.theme"] as ThemeValue;
   const warnings = aaWarnings(theme);
+  const storedWarnings = useMemo(() => aaWarnings(base["site.theme"] as ThemeValue), [base]);
   const config = publicConfig(draft);
-  // Client-side AA gate: Guardar stays disabled while a pair fails. The server
-  // still validates every save and remains authoritative.
+  // Client-side AA gate: Guardar stays disabled while the theme is part of the
+  // pending changes and a pair fails. A stored theme that already fails does
+  // not block unrelated settings: only changed keys are sent, never the theme.
+  // The server still validates every save and remains authoritative.
+  const themeDirty = changed.includes("site.theme");
   const blocked =
-    warnings.length > 0
-      ? `Corrige el contraste de: ${warnings.map((w) => `${COLOR_LABELS[w.fg]} sobre ${COLOR_LABELS[w.bg]}`).join(", ")}.`
+    themeDirty && warnings.length > 0
+      ? `Corrige el contraste de: ${pairList(warnings)}.`
       : "";
 
   // Server-side check of the appearance draft, only on blur (no keystrokes).
@@ -168,7 +177,19 @@ function Editor(props: WorkbenchProps & { loaded: Loaded; onLoaded: (l: Loaded) 
           {scope.kind === "site" && loaded.detail && <span class="site-id">{loaded.detail.site.name}</span>}
         </div>
         {tab === "apariencia" && (
-          <Apariencia draft={draft} update={update} warnings={warnings} serverError={serverCheck} onBlurCheck={validateOnServer} />
+          <Apariencia
+            draft={draft}
+            update={update}
+            warnings={warnings}
+            storedNotice={
+              storedWarnings.length > 0
+                ? `Los colores guardados no tienen contraste suficiente en: ${pairList(storedWarnings)}. ` +
+                  "Puedes guardar otros ajustes; los colores sólo se guardarán cuando cumplan el mínimo de 4,5:1."
+                : ""
+            }
+            serverError={serverCheck}
+            onBlurCheck={validateOnServer}
+          />
         )}
         {tab === "funciones" && <Funciones api={api} scope={scope} draft={draft} update={update} global={loaded.global} />}
         {tab === "instalacion" && scope.kind === "site" && loaded.detail && (

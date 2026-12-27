@@ -64,9 +64,27 @@ function previewDoc(): Document {
   return frame.contentDocument;
 }
 
-function mount(tab: "apariencia" | "funciones" | "instalacion", extra: Record<string, (c: Call) => Response> = {}) {
+// A theme stored before the AA rule (or under older preset colors) that fails one pair.
+const STORED_FAILING = { preset: "ceramica", colors: { header_text: "#7b5d47" }, logo_url: "", position: "bottom-right" };
+const FAILING_DETAIL = {
+  ...SITE_DETAIL,
+  settings: {
+    ...SITE_DETAIL.settings,
+    "site.theme": {
+      value: { ...RESOLVED, colors: { ...RESOLVED.colors, header_text: "#7b5d47" } },
+      source: "site",
+      site_value: STORED_FAILING,
+    },
+  },
+};
+
+function mount(
+  tab: "apariencia" | "funciones" | "instalacion",
+  extra: Record<string, (c: Call) => Response> = {},
+  detail: unknown = SITE_DETAIL,
+) {
   const r = routeFetch({
-    "GET /admin/v1/sites/museo": () => json(200, SITE_DETAIL),
+    "GET /admin/v1/sites/museo": () => json(200, detail),
     "GET /admin/v1/settings": () => json(200, SETTINGS),
     ...extra,
   });
@@ -147,6 +165,55 @@ describe("Workbench · Apariencia", () => {
     await waitFor(() => expect(save().disabled).toBe(false));
     expect(root.querySelector("#save-blocked")).toBeNull();
     expect(save().hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("with a stored theme failing AA, saves other settings and never sends the theme", async () => {
+    const calls = mount("apariencia", { "PATCH /admin/v1/sites/museo": () => json(200, FAILING_DETAIL) }, FAILING_DETAIL);
+    await waitFor(() => expect(root.querySelector("#text-greeting")).not.toBeNull());
+    await act(async () => setValue(root.querySelector<HTMLTextAreaElement>("#text-greeting")!, "Bienvenida de prueba"));
+    await waitFor(() => expect(root.textContent).toContain("Cambios sin guardar"));
+    const save = () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Guardar")!;
+    expect(save().disabled).toBe(false);
+    expect(root.querySelector("#save-blocked")).toBeNull();
+    await act(async () => save().click());
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.body).toEqual({ settings: { "site.greeting": "Bienvenida de prueba" } });
+  });
+
+  it("with a stored theme failing AA, blocks Guardar once the theme itself changes and still fails", async () => {
+    const calls = mount("apariencia", {}, FAILING_DETAIL);
+    await waitFor(() => expect(root.querySelector("#color-primary")).not.toBeNull());
+    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-primary")!, "#004b87"));
+    await waitFor(() => expect(root.textContent).toContain("Cambios sin guardar"));
+    const save = () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Guardar")!;
+    expect(save().disabled).toBe(true);
+    expect(root.querySelector("#save-blocked")?.textContent).toBe(
+      "Corrige el contraste de: Texto de cabecera sobre Fondo de cabecera.",
+    );
+    await act(async () => save().click());
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
+  it("shows a non-blocking notice listing the stored pairs that fail contrast", async () => {
+    mount("apariencia", {}, FAILING_DETAIL);
+    await waitFor(() => expect(root.querySelector("#aa-stored")).not.toBeNull());
+    const notice = root.querySelector("#aa-stored")!;
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.textContent).toBe(
+      "Los colores guardados no tienen contraste suficiente en: Texto de cabecera sobre Fondo de cabecera. " +
+        "Puedes guardar otros ajustes; los colores sólo se guardarán cuando cumplan el mínimo de 4,5:1.",
+    );
+    // Nothing pending, so no save bar and no block.
+    expect(root.textContent).not.toContain("Cambios sin guardar");
+  });
+
+  it("shows no stored-contrast notice when the stored colors pass", async () => {
+    mount("apariencia");
+    await waitFor(() => expect(root.querySelector("#color-primary")).not.toBeNull());
+    await act(async () => setValue(root.querySelector<HTMLInputElement>("#color-header_text")!, "#7b5d47"));
+    await waitFor(() => expect(root.querySelector("#aa-warnings")?.textContent).toContain("contraste 3,10:1"));
+    expect(root.querySelector("#aa-stored")).toBeNull();
   });
 
   it("Descartar restores the saved values", async () => {

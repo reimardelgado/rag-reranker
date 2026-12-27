@@ -19,7 +19,9 @@ Default-deny: without ``WIDGET_SESSION_SECRET`` every route answers 404.
 * ``GET  /frame?key=...``  the iframe page; ``GET /assets/<path>`` its files.
   An unknown or disabled key on ``/frame`` gets a small Spanish HTML page
   (404) instead of JSON, so the iframe never shows raw text.  Both share a
-  per-IP budget of ``STATIC_RATE_FACTOR`` x the API budget.
+  per-IP budget of ``STATIC_RATE_FACTOR`` x the API budget; over it,
+  ``/frame`` answers the same styled page shell (429 + ``Retry-After``) and
+  ``/assets`` keeps the JSON 429.
 """
 
 from __future__ import annotations
@@ -101,29 +103,80 @@ PLACEHOLDER_PAGE = """<!doctype html>
 </html>
 """
 
-# Shown inside the iframe for an unknown or disabled key.  Self-contained (no
-# external resources, no site data), so ``frame-ancestors *`` is harmless.
-UNAVAILABLE_PAGE = """<!doctype html>
+# Status pages shown inside the iframe (unknown/disabled key, rate limit).
+# Painted with the "Cerámica íbera" default tokens (DESIGN.md): slip ground
+# #f2e6d6, fired-clay header #d9b48f, wine #6b2a1e for the rules and the seal,
+# kiln ink #1e1712 text, burnt umber #4a3528 for the secondary line (all AA).
+# Self-contained: no JS, no fonts, no external resources and no site data,
+# so ``frame-ancestors *`` is harmless.
+_STATUS_PAGE = """<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Asistente no disponible</title>
+<meta name="color-scheme" content="light">
+<title>{title}</title>
 <style>
-html,body{height:100%;margin:0}
-body{display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;
-background:#f6f5f3;color:#2b2724;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center}
-main{max-width:28em}
-p{margin:0}
+*{{box-sizing:border-box}}
+html,body{{height:100%;margin:0}}
+body{{display:flex;flex-direction:column;background:#f2e6d6;color:#1e1712;
+font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}}
+header{{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#d9b48f;color:#1e1712;
+border-bottom:3px solid #6b2a1e;box-shadow:0 3px 0 #d9b48f,0 4.5px 0 #6b2a1e}}
+header svg{{flex:none;width:36px;height:36px}}
+header p{{margin:0;font:600 18px/1.25 Georgia,"Times New Roman",serif}}
+main{{flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px;
+width:100%;max-width:30em;margin:0 auto;padding:32px 24px}}
+main::before{{content:"";width:40px;height:3px;margin-bottom:8px;background:#6b2a1e;border-radius:2px}}
+h1{{margin:0;font:600 20px/1.3 Georgia,"Times New Roman",serif;color:#1e1712}}
+main p{{margin:0;color:#4a3528;overflow-wrap:anywhere}}
+@media (max-width:380px){{main{{padding:24px 16px}}h1{{font-size:19px}}}}
+@media (prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important}}}}
 </style>
 </head>
 <body>
+<header>
+<svg viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+<circle cx="18" cy="18" r="16.5" fill="#f2e6d6" stroke="#6b2a1e" stroke-width="1.5"/>
+<g fill="none" stroke="#6b2a1e" stroke-width="2" stroke-linecap="round">
+<path d="M8 23a10 10 0 0 1 20 0"/><path d="M11.5 23a6.5 6.5 0 0 1 13 0"/>
+<path d="M15 23a3 3 0 0 1 6 0"/><path d="M6.5 26.5h23"/>
+</g>
+</svg>
+<p>Asistente</p>
+</header>
 <main>
-<p>El asistente no está disponible en este sitio.</p>
+<h1>{heading}</h1>
+<p>{line}</p>
 </main>
 </body>
 </html>
 """
+
+
+def _status_page(title: str, heading: str, line: str) -> str:
+    return _STATUS_PAGE.format(title=title, heading=heading, line=line)
+
+
+# Shown inside the iframe for an unknown or disabled key (byte-identical for both).
+UNAVAILABLE_PAGE = _status_page(
+    "Asistente no disponible",
+    "El asistente no está disponible en este sitio",
+    "Si eres responsable de esta página, revisa la clave del sitio y los dominios "
+    "permitidos en el panel de administración.",
+)
+
+
+def rate_limited_page(retry_after: int) -> str:
+    """The /frame 429 page; ``retry_after`` is the Retry-After header value."""
+    seconds = int(retry_after)
+    unit = "segundo" if seconds == 1 else "segundos"
+    return _status_page(
+        "Asistente ocupado",
+        "Hay muchas solicitudes en este momento",
+        f"Vuelve a intentarlo en {seconds} {unit}.",
+    )
+
 _UNAVAILABLE_HEADERS = {
     "Content-Security-Policy": "frame-ancestors *",
     "X-Content-Type-Options": "nosniff",
@@ -145,6 +198,13 @@ def _not_found() -> JSONResponse:
 
 def _frame_unavailable() -> HTMLResponse:
     return HTMLResponse(UNAVAILABLE_PAGE, status_code=404, headers=_UNAVAILABLE_HEADERS)
+
+
+def _frame_rate_limited(decision: rate_limit.RateDecision) -> HTMLResponse:
+    return HTMLResponse(
+        rate_limited_page(decision.retry_after), status_code=429,
+        headers={**_UNAVAILABLE_HEADERS, "Retry-After": str(decision.retry_after)},
+    )
 
 
 def _unauthorized() -> JSONResponse:
@@ -381,10 +441,11 @@ def create_widget_router(
         mode = global_web_mode() if global_web_mode is not None else None
         return settings.effective_site_config(site_id, global_web_mode=mode)
 
-    def limit(key: str, per_minute: int) -> None:
+    def limit(key: str, per_minute: int, page: bool = False) -> None:
         decision = bucket.hit(key, per_minute)
         if not decision.allowed:
-            raise _Rejected(rate_limit.too_many_requests(decision))
+            # /frame renders inside the iframe: a styled page, not raw JSON.
+            raise _Rejected(_frame_rate_limited(decision) if page else rate_limit.too_many_requests(decision))
 
     def guarded(handler):
         async def wrapper(request: Request):
@@ -474,13 +535,13 @@ def create_widget_router(
             return result
         return JSONResponse(result, headers=_NO_STORE)
 
-    def limit_static(request: Request) -> None:
-        limit(f"static:{_client_ip(request)}", ip_per_minute * STATIC_RATE_FACTOR)
+    def limit_static(request: Request, page: bool = False) -> None:
+        limit(f"static:{_client_ip(request)}", ip_per_minute * STATIC_RATE_FACTOR, page=page)
 
     @router.get("/frame")
     @guarded
     async def widget_frame(request: Request):
-        limit_static(request)
+        limit_static(request, page=True)
         site = sites.get_by_key(request.query_params.get("key"))
         if site is None or not site.enabled:
             return _frame_unavailable()

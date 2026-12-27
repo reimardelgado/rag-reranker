@@ -30,6 +30,7 @@ Branch `feat/chatbot-widget` (from `dev` bc2b1a1). Architecture map: Engram `arc
 | T6 | S3, S6, S7, S11, S12 | done — T6a backend (verify PASS) + T6b panel workbench — admin API + local login + admin panel (features, sites, snippet, content, audit) | 7bff971, b9c91fb |
 | T7 | S5, S9 | done — `docs/widget/` integrator docs (Spanish), demo page, compose service | 70c0ac1 |
 | T8 | S4 | done — T8a gap fixes (verify PASS) + T8b impeccable finish review (degraded inline; fix → ship) + DESIGN.md | 49203ea, a35dadf, 1a80c68 |
+| T9 | S1, S2, S12 | done — polish: styled unavailable page, friendly HTML 429 on /frame, AA gate only for changed theme | — |
 
 ## Log
 
@@ -49,3 +50,5 @@ Branch `feat/chatbot-widget` (from `dev` bc2b1a1). Architecture map: Engram `arc
 - **L13** (verify T8a, 49203ea + a35dadf): PASS; 928 backend, 18 loader tests; Dockerfile CMD exercised in a real container (exec PID1, safe expansion); fresh `docker build` not run (base image needs network). Advisories: A1 429 on /frame is JSON; A2 AA gate blocks unrelated saves if stored theme fails; A3 mount() accepts any unseen */widget.js script; A4 mixed loader versions.
 - **L14** (T8b): degraded inline finish review → fix (8 material fixes) → ship at scope; DESIGN.md + .impeccable/design.json written; widget 83, admin 40 tests; loader 4.15 kB gz. Open: unavailable page is a plain system-font page (backend); detector advisories kept on purpose.
 - **L15** (user, after a live test against the real backend with two sites: Cerámica íbera and an institutional palette): "ya quedaron bien los 3 escenarios y me parece muy bien el resultado"
+- **L16** (user): "continua con lo que sigue" → T9 minor pending items + PR plan (no push without explicit permission).
+- **L17** (T9): styled unavailable page, HTML 429 on /frame with Retry-After, AA gate only when the theme is dirty plus a stored-failure notice; backend 932, admin 44 tests.
