@@ -22,11 +22,14 @@ from contextlib import closing
 from dataclasses import dataclass
 import datetime as _dt
 import json
+import logging
 import os
 import re
 import sqlite3
 import threading
 from typing import Any
+
+_LOG = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = "/app/data/settings.db"
 SCHEMA_VERSION = 1
@@ -229,14 +232,20 @@ class SettingsStore:
     def effective(self, key: str) -> Any:
         """Global stored value, or ``None`` so the caller falls back to env.
 
-        A stored value that no longer validates is ignored (``None``).
+        A stored value that is not valid JSON or no longer validates is
+        ignored (``None``), so a hand-edited row never blocks startup.
         """
-        value = self.get(key)
+        try:
+            value = self.get(key)
+        except ValueError:
+            _LOG.warning("[settings] valor ilegible para %s; se usa el entorno", key)
+            return None
         if value is None:
             return None
         try:
             return normalise(key, value)
         except SettingsError:
+            _LOG.warning("[settings] valor no válido para %s; se usa el entorno", key)
             return None
 
     def list_audit(self, limit: int = 50) -> list[dict[str, Any]]:

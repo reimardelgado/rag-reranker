@@ -172,7 +172,12 @@ rearma el disyuntor en ese momento.
 - **Si la base no se puede abrir** (permisos, disco, ruta inválida): el backend
   arranca igual, avisa en el log, usa las variables de entorno y los cambios
   solo duran hasta el siguiente reinicio. La respuesta del `POST` lo indica
-  con `"persistido": false`.
+  con `"persistido": false`. Si se cambian modo y sombra a la vez y falla
+  solo la segunda escritura, el modo queda guardado y la sombra no: tras ver
+  `"persistido": false`, consulta el estado después de reiniciar.
+- **Valor editado a mano que no es válido** (por ejemplo `always` sin
+  comillas JSON): se ignora con un aviso en el log y se usa el `.env`; el
+  backend arranca igual.
 - **Volver a los valores del `.env`:** con el backend parado, borrar la fila
   (`sqlite3 backend_data/settings.db "DELETE FROM settings WHERE key LIKE
   'web_search.%'"`) o borrar el archivo `backend_data/settings.db` (se pierde

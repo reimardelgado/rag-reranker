@@ -163,3 +163,17 @@ def test_concurrent_writes_keep_audit_consistent(tmp_path):
     for previous, current in zip(chain, chain[1:]):
         assert current["old_value"] == previous["new_value"]
     assert audit[0]["new_value"] == s.get("web_search.mode")
+
+
+def test_corrupt_stored_json_falls_back_to_env(tmp_path):
+    """A hand-edited, non-JSON value must not break startup (S10)."""
+    import sqlite3 as _sqlite3
+
+    db = tmp_path / "s.db"
+    store = ss.SettingsStore(str(db))
+    store.set("web_search.mode", "always", actor="a")
+    conn = _sqlite3.connect(db)
+    conn.execute("UPDATE settings SET value_json='always'")
+    conn.commit()
+    conn.close()
+    assert store.effective("web_search.mode") is None
