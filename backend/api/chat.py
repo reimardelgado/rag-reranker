@@ -799,10 +799,14 @@ def create_chat_router(
                     req.model, "\n\n".join(prompt_parts), req.temperature
                 )
         except Exception as exc:
-            dependencies.logger.exception("[bridge] Error LLM")
+            error_id = uuid.uuid4().hex
+            dependencies.logger.exception("[bridge] Error LLM error_id=%s", error_id)
             raise HTTPException(
                 status_code=502,
-                detail=f"Error LLM: {type(exc).__name__}: {exc}",
+                detail={
+                    "message": "No se pudo generar la respuesta. Inténtalo de nuevo más tarde.",
+                    "error_id": error_id,
+                },
             )
 
         sources, seen_sources = [], set()
