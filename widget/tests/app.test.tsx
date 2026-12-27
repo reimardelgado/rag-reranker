@@ -104,6 +104,19 @@ describe("App", () => {
     expect(stored).toHaveLength(2);
   });
 
+  it("keeps Enviar available with an empty field; an empty submit sends nothing and focuses the field", async () => {
+    const calls = mount([respond(200, JSON.stringify(CONFIG))]);
+    await waitFor(() => expect(root.querySelector(".send")).not.toBeNull());
+    const send = root.querySelector<HTMLButtonElement>(".send")!;
+    expect(send.disabled).toBe(false);
+    await act(async () => {
+      send.click();
+    });
+    expect(calls).toEqual(["/w/config?key=pk_demo"]);
+    expect(document.activeElement).toBe(root.querySelector("#ai-input"));
+    expect(root.querySelectorAll(".msg--user")).toHaveLength(0);
+  });
+
   it("shows the neutral unavailable message on 404 config", async () => {
     mount([respond(404, JSON.stringify({ detail: "Not Found" }))]);
     await waitFor(() => expect(root.textContent).toContain("El asistente no está disponible en este sitio"));

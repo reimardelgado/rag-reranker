@@ -669,6 +669,8 @@ main:focus {
   grid-template-columns: 34px minmax(0, 1fr) 96px;
   align-items: center;
   gap: var(--s2);
+  /* Keeps the hex field next to its label when the grid drops to 2 columns. */
+  max-width: 340px;
 }
 
 .color .sw {
@@ -1570,6 +1572,12 @@ progress {
   .work {
     padding-left: var(--s4);
     padding-right: var(--s4);
+  }
+
+  /* Room to scroll the last controls clear of the floating preview toggle
+     (on the form, so the sticky save bar still rests on the bottom edge). */
+  .work > .form {
+    padding-bottom: 72px;
   }
 
   .savebar {

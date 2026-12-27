@@ -1,4 +1,4 @@
-import { luminance, parseHex, passesAA } from "./contrast";
+import { contrastRatio, luminance, parseHex, passesAA } from "./contrast";
 
 /**
  * Theme tokens. A site config chooses a preset and may override any color
@@ -40,6 +40,13 @@ export const MUTED_TOKEN = "--c-muted";
 export const HEADER_MUTED_TOKEN = "--c-header-muted";
 /** Derived: input field ground (a lifted background). */
 export const FIELD_TOKEN = "--c-field";
+/**
+ * Derived: paint for the preset motifs drawn on the header (the painted band,
+ * the header rule). The primary when it stands out from the header ground
+ * (3:1, the non-text minimum), else the header text, so a palette whose
+ * primary equals its header color never erases the motif.
+ */
+export const BAND_TOKEN = "--c-band";
 
 /** Text/ground pairs that must reach AA (same list the backend validates). */
 export const AA_PAIRS: ReadonlyArray<[ColorKey, ColorKey]> = [
@@ -173,6 +180,7 @@ export function resolveTheme(theme: unknown, warn: Warn = (m) => console.warn(m)
   vars[FIELD_TOKEN] = field;
   vars[MUTED_TOKEN] = readableMix(final.text, [final.background, final.surface, field]);
   vars[HEADER_MUTED_TOKEN] = readableMix(final.header_text, [final.header_bg]);
+  vars[BAND_TOKEN] = contrastRatio(final.primary, final.header_bg) >= 3 ? final.primary : final.header_text;
 
   const position: Position = t.position === "bottom-left" ? "bottom-left" : "bottom-right";
   return { preset, position, logoUrl: httpsUrl(t.logo_url), colors: final, vars };

@@ -205,7 +205,13 @@ export function App({ siteKey, mode, api, storage, bridge, themeRoot, quietTheme
   const send = useCallback(
     (text: string) => {
       const question = text.trim().slice(0, MAX_INPUT);
-      if (!question || blocked) return;
+      if (blocked) return;
+      if (!question) {
+        // Enviar stays available (and wine-red) with an empty field: an empty
+        // submit only returns the focus to the field.
+        inputRef.current?.focus();
+        return;
+      }
       const history = [...messagesRef.current, { role: "user" as const, content: question }];
       persist(history);
       setDraft("");
@@ -400,7 +406,7 @@ export function App({ siteKey, mode, api, storage, bridge, themeRoot, quietTheme
             onInput={(e) => setDraft(e.currentTarget.value)}
             autoFocus={mode === "page"}
           />
-          <button class="send" type="submit" disabled={blocked || draft.trim() === ""}>
+          <button class="send" type="submit" disabled={blocked}>
             {copy.send}
           </button>
         </form>
@@ -418,7 +424,7 @@ function Answer(props: { text: string; streaming: boolean; display: SourcesDispl
       <span class="strata" aria-hidden="true">
         {shown.map((s, i) => (
           <i key={i} class={s.web ? "layer layer--web" : "layer"} style={{ "--i": i }}>
-            {String(i + 1).padStart(2, "0")}
+            <span>{String(i + 1).padStart(2, "0")}</span>
           </i>
         ))}
       </span>
