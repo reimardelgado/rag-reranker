@@ -114,9 +114,9 @@ def test_persists_across_instances_and_schema_is_idempotent(tmp_path):
     assert rows(str(tmp_path / "settings.db"), "schema_version") == [(ss.SCHEMA_VERSION,)]
 
 
-def test_schema_v2_has_sites_table(tmp_path):
+def test_schema_has_sites_table(tmp_path):
     store(tmp_path)
-    assert ss.SCHEMA_VERSION == 2
+    assert ss.SCHEMA_VERSION == 3
     with sqlite3.connect(tmp_path / "settings.db") as conn:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(sites)")]
     assert cols == ["id", "name", "public_key", "allowed_origins", "enabled", "created_at"]
@@ -139,8 +139,10 @@ def test_v1_database_is_migrated_once_and_keeps_data(tmp_path):
     for _ in range(2):  # idempotent
         s = ss.SettingsStore(str(path))
     assert s.get("web_search.mode") == "off"
-    assert rows(str(path), "schema_version") == [(2,)]
+    assert rows(str(path), "schema_version") == [(ss.SCHEMA_VERSION,)]
     assert rows(str(path), "sites") == []
+    assert rows(str(path), "admin_users") == []
+    assert rows(str(path), "admin_sessions") == []
 
 
 def test_creates_missing_parent_directory(tmp_path):
@@ -192,6 +194,70 @@ def test_concurrent_writes_keep_audit_consistent(tmp_path):
     for previous, current in zip(chain, chain[1:]):
         assert current["old_value"] == previous["new_value"]
     assert audit[0]["new_value"] == s.get("web_search.mode")
+
+
+# ---------- multi-key writes (admin PATCH, T6a) ----------
+
+
+def test_set_many_writes_all_keys_in_one_audited_transaction(tmp_path):
+    s = store(tmp_path)
+    changed = s.set_many({"site.tone": "USTED", "rate_limit.per_minute": 30}, actor="ana")
+    assert sorted(changed) == ["rate_limit.per_minute", "site.tone"]
+    assert (s.get("site.tone"), s.get("rate_limit.per_minute")) == ("usted", 30)
+    assert {(a["actor"], a["key"]) for a in s.list_audit(10)} == {
+        ("ana", "site.tone"), ("ana", "rate_limit.per_minute")}
+    assert s.set_many({"site.tone": "usted"}, actor="ana") == []
+    assert len(s.list_audit(10)) == 2
+
+
+@pytest.mark.parametrize("changes", [
+    {"site.tone": "usted", "rate_limit.per_minute": 999},
+    {"site.tone": "usted", "no.existe": 1},
+    {"site.tone": "usted", "site.theme": {"preset": "habitual", "colors": {"primary": "#7fb2ff"}}},
+])
+def test_set_many_rejection_stores_nothing(tmp_path, changes):
+    s = store(tmp_path)
+    with pytest.raises(ss.SettingsError):
+        s.set_many(changes, actor="ana")
+    assert rows(str(tmp_path / "settings.db"), "settings") == []
+    assert s.list_audit(10) == []
+
+
+def test_set_many_none_deletes_and_audits(tmp_path):
+    s = store(tmp_path)
+    s.set("site.tone", "usted", actor="a", scope="site:museo")
+    assert s.set_many({"site.tone": None, "site.greeting": None}, actor="ana", scope="site:museo") == ["site.tone"]
+    assert s.get("site.tone", scope="site:museo") is None
+    latest = s.list_audit(1)[0]
+    assert (latest["old_value"], latest["new_value"], latest["actor"]) == ("usted", None, "ana")
+
+
+def test_validate_changes_restricts_keys(tmp_path):
+    with pytest.raises(ss.InvalidSettingError) as exc:
+        ss.validate_changes({"web_search.mode": "off"}, allowed=ss.SITE_DEFAULTS)
+    assert "web_search.mode" in str(exc.value)
+    with pytest.raises(ss.InvalidSettingError):
+        ss.validate_changes(["site.tone"])
+
+
+def test_stored_values_skip_invalid_rows(tmp_path):
+    s = store(tmp_path)
+    s.set("site.tone", "usted", actor="a")
+    s.set("site.greeting", "Hola", actor="a")
+    with sqlite3.connect(tmp_path / "settings.db") as conn:
+        conn.execute("UPDATE settings SET value_json='no-json' WHERE key='site.greeting'")
+    assert s.stored_values("global") == {"site.tone": "usted"}
+    assert s.stored_values("site:museo") == {}
+
+
+def test_list_audit_offset_and_scope(tmp_path):
+    s = store(tmp_path)
+    s.set("site.tone", "usted", actor="a")
+    s.set("site.tone", "tu", actor="a", scope="site:museo")
+    s.set("site.tone", "tu", actor="a")
+    assert [a["new_value"] for a in s.list_audit(10, offset=1)] == ["tu", "usted"]
+    assert [a["scope"] for a in s.list_audit(10, scope="site:museo")] == ["site:museo"]
+    assert s.list_audit(1, offset=0, scope="global")[0]["new_value"] == "tu"
 
 
 def test_corrupt_stored_json_falls_back_to_env(tmp_path):

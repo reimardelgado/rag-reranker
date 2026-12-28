@@ -566,6 +566,14 @@ sus rutas responden `404`). Los sitios se gestionan con
 `python -m backend.sites`. Referencia completa en
 [docs/widget-api.md](docs/widget-api.md).
 
+### Panel de administración (`/admin/`)
+
+Panel con usuarios y contraseñas locales para gestionar la búsqueda en internet,
+los ajustes globales, los sitios del widget (orígenes, apariencia, código para
+incrustar), los administradores, los documentos y el registro de cambios. El primer
+administrador se crea con `python -m backend.admin_users create <usuario>`. Guía
+completa, seguridad y variables en [docs/admin.md](docs/admin.md).
+
 ---
 
 ## 11. Modelos locales con Ollama (despliegue local/VPS)

@@ -6,6 +6,7 @@ import hashlib
 import string
 import logging
 import time
+import types
 import uuid
 from typing import List, Optional
 from functools import lru_cache
@@ -26,6 +27,8 @@ try:
     from backend import retrieval as retrieval_core
     from backend import web_search
     from backend import widget_api
+    from backend import admin_api
+    from backend.admin_users import AdminUsers
     from backend.admin_auth import ADMIN_PROTECTED_PATHS, AdminGuardMiddleware, require_admin
     from backend.sites import SiteRegistry
     from backend.llm_mode import LLMMode
@@ -44,6 +47,8 @@ except ImportError:  # Docker runs this module as top-level ``app``.
     import retrieval as retrieval_core
     import web_search
     import widget_api
+    import admin_api
+    from admin_users import AdminUsers
     from admin_auth import ADMIN_PROTECTED_PATHS, AdminGuardMiddleware, require_admin
     from sites import SiteRegistry
     from llm_mode import LLMMode
@@ -148,6 +153,8 @@ app = FastAPI(title="RAG Backend – Denso + Léxico + Gemini/Ollama")
 # unauthenticated callers).  Added first so CORS wraps it and its 401/404
 # carry CORS headers; require_admin stays on each route as a second layer.
 app.add_middleware(AdminGuardMiddleware, paths=ADMIN_PROTECTED_PATHS)
+# no-store, nosniff and DENY on every /admin/v1 response (panel API).
+app.add_middleware(admin_api.AdminHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_CORS_ORIGINS,
@@ -573,6 +580,18 @@ async def ingest_pdf(file: UploadFile = File(...), ocr: bool = Form(False),
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Solo se aceptan PDFs")
     pdf_bytes = await file.read()
+    return ingest_pdf_bytes(file, pdf_bytes, ocr, force)
+
+
+def ingest_pdf_bytes(file, pdf_bytes: bytes, ocr: bool = False, force: bool = False) -> dict:
+    """Ingest one PDF already in memory (``/ingest`` and the admin panel).
+
+    ``file`` is anything with a ``filename`` (the UploadFile, or a namespace
+    from the admin API).  Raises ``HTTPException(400)`` with a Spanish
+    message for a non-PDF name, an unreadable PDF or a PDF without text.
+    """
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Solo se aceptan PDFs")
     doc_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
     if force:
         collection.delete(where={"source": file.filename})
@@ -860,6 +879,27 @@ app.include_router(
 )
 if image_metrics_router is not None:
     app.include_router(image_metrics_router)
+
+# Panel de administración: API /admin/v1 (usuarios locales con sesión) y
+# archivos del panel en /admin/. Se incluye al final para que /admin/web-search
+# y /admin/v1 conserven sus rutas antes del comodín /admin/{ruta}.
+app.include_router(
+    admin_api.create_admin_api_router(
+        store=_settings_db,
+        users=AdminUsers(_settings_db) if _settings_db is not None else None,
+        sites=SiteRegistry(_settings_db) if _settings_db is not None else None,
+        web_search=web_search_service,
+        ingest=lambda filename, data, ocr, force: ingest_pdf_bytes(
+            types.SimpleNamespace(filename=filename), data, ocr, force),
+        rebuild_bm25=lambda: rebuild_bm25(),
+        bm25_status=lambda: bm25_status(),
+        health=lambda: {"ok": True, "llm_mode": LLM_MODE.provider,
+                        "default_model": DEFAULT_CHAT_MODEL},
+        max_upload_bytes=admin_api.max_upload_bytes_from_environ(os.environ),
+        logger=logger,
+    )
+)
+app.include_router(admin_api.create_admin_static_router())
 
 # Keep legacy imports used by scripts and tests while route ownership lives in
 # backend.api.chat.

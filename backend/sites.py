@@ -252,27 +252,73 @@ class SiteRegistry:
         key = new_public_key()
         return self._update(site_id, "public_key", key, "site.public_key", key, actor)
 
+    def set_name(self, site_id: str, name: str, *, actor: str) -> Site:
+        return self.update(site_id, name=name, actor=actor)
+
+    def update(
+        self, site_id: str, *, name: str | None = None, origins: Iterable[str] | None = None,
+        enabled: bool | None = None, actor: str, conn: sqlite3.Connection | None = None,
+    ) -> Site:
+        """Change several fields at once; ``None`` leaves a field as is.
+
+        Everything is validated before writing.  With ``conn`` the writes and
+        their audit rows join the caller's transaction (from
+        ``store.write_transaction()``), so they commit or roll back together
+        with the caller's other writes.
+        """
+        actor = _validate_actor(actor)
+        changes: list[tuple[str, Any, str, Any]] = []
+        if name is not None:
+            clean = _validate_name(name)
+            changes.append(("name", clean, "site.name", clean))
+        if origins is not None:
+            allowed = normalise_origins(origins)
+            changes.append(("allowed_origins", json.dumps(list(allowed)), "site.allowed_origins",
+                            list(allowed)))
+        if enabled is not None:
+            if not isinstance(enabled, bool):
+                raise SiteError("enabled debe ser true o false.")
+            changes.append(("enabled", int(enabled), "site.enabled", enabled))
+        if conn is not None:
+            return self._apply(conn, site_id, changes, actor)
+        with self.store.write_transaction() as own:
+            return self._apply(own, site_id, changes, actor)
+
     def _update(self, site_id: str, column: str, stored: Any, audit_key: str,
                 audit_value: Any, actor: str) -> Site:
         actor = _validate_actor(actor)
         with self.store.write_transaction() as conn:
-            row = conn.execute(f"SELECT {_COLUMNS} FROM sites WHERE id = ?", (site_id,)).fetchone()
-            if row is None:
-                raise SiteNotFoundError(f"No existe el sitio {site_id!r}.")
-            before = _row_to_site(row)
-            old_value = {
-                "allowed_origins": list(before.allowed_origins),
-                "enabled": before.enabled,
-                "public_key": before.public_key,
-            }[column]
+            return self._apply(conn, site_id, [(column, stored, audit_key, audit_value)], actor)
+
+    @staticmethod
+    def _apply(conn: sqlite3.Connection, site_id: str,
+               changes: Sequence[tuple[str, Any, str, Any]], actor: str) -> Site:
+        """Write validated ``(column, stored, audit_key, audit_value)`` changes
+        and one audit row per real change, inside ``conn``'s transaction."""
+        row = conn.execute(f"SELECT {_COLUMNS} FROM sites WHERE id = ?", (site_id,)).fetchone()
+        if row is None:
+            raise SiteNotFoundError(f"No existe el sitio {site_id!r}.")
+        before = _row_to_site(row)
+        current = {
+            "name": before.name,
+            "allowed_origins": list(before.allowed_origins),
+            "enabled": before.enabled,
+            "public_key": before.public_key,
+        }
+        changed = False
+        for column, stored, audit_key, audit_value in changes:
+            old_value = current[column]
             if old_value == audit_value:
-                return before
+                continue
             conn.execute(f"UPDATE sites SET {column} = ? WHERE id = ?", (stored, site_id))
             settings_store.insert_audit(
                 conn, at=settings_store.utc_now(), actor=actor, scope=f"site:{site_id}",
                 key=audit_key, old_json=_dump(old_value), new_json=_dump(audit_value),
             )
-            after = conn.execute(f"SELECT {_COLUMNS} FROM sites WHERE id = ?", (site_id,)).fetchone()
+            changed = True
+        if not changed:
+            return before
+        after = conn.execute(f"SELECT {_COLUMNS} FROM sites WHERE id = ?", (site_id,)).fetchone()
         return _row_to_site(after)
 
 

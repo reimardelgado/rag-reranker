@@ -141,8 +141,9 @@ Un valor rechazado no cambia nada: ni el ajuste ni el registro de cambios. El
 mensaje de error nombra la clave y el motivo, por ejemplo
 `Valor inválido para site.tone: debe ser uno de tu, usted, no 'vos'`.
 
-Mientras no exista el panel (T6), los ajustes se escriben con el almacén de
-ajustes desde Python, con ámbito `global` o `site:<id>`:
+Lo normal es cambiar los ajustes desde el panel de administración
+(`/admin/`, ver [docs/admin.md](admin.md)). También se pueden escribir con el
+almacén de ajustes desde Python, con ámbito `global` o `site:<id>`:
 
 ```python
 from backend.settings_store import SettingsStore
@@ -425,6 +426,7 @@ segunda capa.
 ## Base de datos
 
 Los sitios se guardan en la tabla `sites` de la base de ajustes. Al arrancar, el
-backend actualiza la base al esquema v2 (añade la tabla, sin tocar los ajustes
-existentes). Una versión anterior del backend no abre una base v2: la ignora y usa
-las variables de entorno.
+backend actualiza la base al esquema vigente (v3: añade las tablas de sitios y de
+usuarios y sesiones del panel, sin tocar los ajustes existentes). Una versión
+anterior del backend no abre una base más nueva: la ignora y usa las variables de
+entorno.

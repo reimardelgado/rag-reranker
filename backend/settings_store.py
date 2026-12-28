@@ -4,7 +4,8 @@ Settings live in ``SETTINGS_DB_PATH`` (default ``/app/data/settings.db``) so
 they survive restarts.  Every value belongs to a *scope*: ``global`` or
 ``site:<id>`` (per-site overrides, see :meth:`SettingsStore.effective_site_config`).
 
-The same database holds the ``sites`` table (:mod:`sites`).  Schema changes
+The same database holds the ``sites`` table (:mod:`sites`) and, from v3,
+the ``admin_users`` and ``admin_sessions`` tables (:mod:`admin_users`).  Schema changes
 are additive migrations keyed by version (:data:`_MIGRATIONS`); opening a
 database applies the missing ones idempotently.
 
@@ -39,7 +40,7 @@ from urllib.parse import urlsplit
 _LOG = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = "/app/data/settings.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 GLOBAL_SCOPE = "global"
 _SITE_ID_PATTERN = r"[A-Za-z0-9_-]{1,64}"
 _SCOPE_RE = re.compile(r"global|site:" + _SITE_ID_PATTERN)
@@ -338,6 +339,27 @@ def _dump(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
+def validate_changes(
+    changes: Any, *, allowed: Any = None
+) -> dict[str, Any]:
+    """Validate a ``{key: value}`` batch before any write.
+
+    Returns the normalised values; ``None`` stays ``None`` (it means "remove
+    the stored value").  ``allowed`` restricts the keys (for example
+    :data:`SITE_DEFAULTS` for a site scope).  The first problem raises
+    :class:`SettingsError` with the registry's Spanish message.
+    """
+    if not isinstance(changes, Mapping):
+        raise InvalidSettingError("Los ajustes deben ser un objeto {clave: valor}.")
+    normalised: dict[str, Any] = {}
+    for key, value in changes.items():
+        _spec(key)
+        if allowed is not None and key not in allowed:
+            raise InvalidSettingError(f"El ajuste {key} no se puede cambiar en este ámbito.")
+        normalised[key] = None if value is None else normalise(key, value)
+    return normalised
+
+
 # ================== Store ==================
 
 
@@ -375,6 +397,29 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
             created_at TEXT NOT NULL
         )""",
     ),
+    # Local admin users and their sessions (admin_users.py).  Times used for
+    # comparisons (lock, session expiry) are epoch seconds; the rest is ISO.
+    3: (
+        """CREATE TABLE IF NOT EXISTS admin_users (
+            id INTEGER PRIMARY KEY,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            last_login_at TEXT,
+            disabled INTEGER NOT NULL DEFAULT 0,
+            failed_attempts INTEGER NOT NULL DEFAULT 0,
+            locked_until REAL
+        )""",
+        """CREATE TABLE IF NOT EXISTS admin_sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            last_seen_at REAL NOT NULL,
+            expires_at REAL NOT NULL,
+            csrf_token TEXT NOT NULL
+        )""",
+        "CREATE INDEX IF NOT EXISTS admin_sessions_user ON admin_sessions (user_id)",
+    ),
 }
 
 
@@ -392,6 +437,37 @@ def insert_audit(
         "VALUES (?, ?, ?, ?, ?, ?)",
         (at, actor, scope, key, old_json, new_json),
     )
+
+
+def _write_setting(
+    conn: sqlite3.Connection, *, scope: str, key: str, new_json: str | None, actor: str, at: str
+) -> bool:
+    """Upsert (or delete, with ``new_json=None``) one value and audit it,
+    inside the caller's transaction.  Returns ``False`` for a no-op."""
+    row = conn.execute(
+        "SELECT value_json FROM settings WHERE scope = ? AND key = ?", (scope, key)
+    ).fetchone()
+    old_json = None if row is None else row[0]
+    if old_json == new_json:
+        return False
+    if new_json is None:
+        conn.execute("DELETE FROM settings WHERE scope = ? AND key = ?", (scope, key))
+    else:
+        conn.execute(
+            "INSERT INTO settings (scope, key, value_json, updated_at, updated_by) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (scope, key) DO UPDATE SET "
+            "value_json = excluded.value_json, updated_at = excluded.updated_at, "
+            "updated_by = excluded.updated_by",
+            (scope, key, new_json, at, actor),
+        )
+    insert_audit(conn, at=at, actor=actor, scope=scope, key=key, old_json=old_json, new_json=new_json)
+    return True
+
+
+def _check_actor(actor: Any) -> str:
+    if not isinstance(actor, str) or not actor.strip():
+        raise InvalidSettingError("actor es obligatorio")
+    return actor
 
 
 class SettingsStore:
@@ -467,36 +543,59 @@ class SettingsStore:
         """Store ``value`` and audit it.  Returns ``False`` for a no-op."""
         new = normalise(key, value)
         _check_scope(scope)
-        if not isinstance(actor, str) or not actor.strip():
-            raise InvalidSettingError("actor es obligatorio")
-        new_json = _dump(new)
-        now = utc_now()
-        with self._lock, closing(self._connect()) as conn:
-            conn.execute("BEGIN IMMEDIATE")
+        _check_actor(actor)
+        with self.write_transaction() as conn:
+            return _write_setting(
+                conn, scope=scope, key=key, new_json=_dump(new), actor=actor, at=utc_now()
+            )
+
+    def set_many(
+        self, changes: Mapping[str, Any], *, actor: str, scope: str = GLOBAL_SCOPE,
+        allowed: Any = None,
+    ) -> list[str]:
+        """Validate every change, then write them all in one transaction.
+
+        All-or-nothing: one invalid key raises before anything is written.
+        ``None`` removes the stored value.  Returns the keys that changed.
+        """
+        normalised = validate_changes(changes, allowed=allowed)
+        _check_scope(scope)
+        _check_actor(actor)
+        with self.write_transaction() as conn:
+            return self.apply_changes(conn, normalised, actor=actor, scope=scope)
+
+    @staticmethod
+    def apply_changes(
+        conn: sqlite3.Connection, normalised: Mapping[str, Any], *, actor: str, scope: str
+    ) -> list[str]:
+        """Write already validated changes (:func:`validate_changes`) inside the
+        caller's transaction, so other writes can share it."""
+        _check_scope(scope)
+        _check_actor(actor)
+        at = utc_now()
+        changed = []
+        for key, value in normalised.items():
+            new_json = None if value is None else _dump(value)
+            if _write_setting(conn, scope=scope, key=key, new_json=new_json, actor=actor, at=at):
+                changed.append(key)
+        return changed
+
+    def stored_values(self, scope: str = GLOBAL_SCOPE) -> dict[str, Any]:
+        """Valid stored values of ``scope`` (unreadable or invalid rows are skipped)."""
+        _check_scope(scope)
+        with closing(self._connect()) as conn:
+            found = conn.execute(
+                "SELECT key, value_json FROM settings WHERE scope = ?", (scope,)
+            ).fetchall()
+        values: dict[str, Any] = {}
+        for key, raw in found:
+            if key not in REGISTRY:
+                continue
             try:
-                row = conn.execute(
-                    "SELECT value_json FROM settings WHERE scope = ? AND key = ?", (scope, key)
-                ).fetchone()
-                old_json = None if row is None else row[0]
-                if old_json == new_json:
-                    conn.execute("ROLLBACK")
-                    return False
-                conn.execute(
-                    "INSERT INTO settings (scope, key, value_json, updated_at, updated_by) "
-                    "VALUES (?, ?, ?, ?, ?) ON CONFLICT (scope, key) DO UPDATE SET "
-                    "value_json = excluded.value_json, updated_at = excluded.updated_at, "
-                    "updated_by = excluded.updated_by",
-                    (scope, key, new_json, now, actor),
-                )
-                insert_audit(
-                    conn, at=now, actor=actor, scope=scope, key=key,
-                    old_json=old_json, new_json=new_json,
-                )
-                conn.execute("COMMIT")
-            except BaseException:
-                conn.execute("ROLLBACK")
-                raise
-        return True
+                values[key] = normalise(key, json.loads(raw))
+            except (ValueError, SettingsError):
+                _LOG.warning("[settings] valor no válido para %s en %s; se ignora", key, scope)
+        return values
 
     def effective(self, key: str) -> Any:
         """Global stored value, or ``None`` so the caller falls back to env.
@@ -552,14 +651,18 @@ class SettingsStore:
             config["web_search.enabled"] = False
         return config
 
-    def list_audit(self, limit: int = 50) -> list[dict[str, Any]]:
-        """Most recent audit rows first."""
+    def list_audit(
+        self, limit: int = 50, *, offset: int = 0, scope: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Most recent audit rows first; ``scope`` filters by exact scope."""
         limit = max(0, int(limit))
+        offset = max(0, int(offset))
+        where, params = ("", ()) if scope is None else ("WHERE scope = ? ", (scope,))
         with closing(self._connect()) as conn:
             found = conn.execute(
                 "SELECT id, at, actor, scope, key, old_value_json, new_value_json "
-                "FROM audit_log ORDER BY id DESC LIMIT ?",
-                (limit,),
+                f"FROM audit_log {where}ORDER BY id DESC LIMIT ? OFFSET ?",
+                (*params, limit, offset),
             ).fetchall()
         return [
             {
