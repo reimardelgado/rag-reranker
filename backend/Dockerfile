@@ -23,4 +23,9 @@ ENV TESSERACT_CMD=tesseract
 
 EXPOSE 8088
 
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8088"]
+# Detrás de un proxy inverso: --proxy-headers toma la IP real de X-Forwarded-For,
+# pero solo si la petición llega desde una IP de FORWARDED_ALLOW_IPS (por defecto
+# 127.0.0.1, es decir, nadie de fuera). Ver docs/widget/puesta-en-marcha.md.
+ENV FORWARDED_ALLOW_IPS=127.0.0.1
+
+CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port 8088 --proxy-headers --forwarded-allow-ips=\"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]
