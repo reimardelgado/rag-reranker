@@ -415,6 +415,10 @@ class ChatRoutes:
     router: APIRouter
     list_models: Callable
     openai_chat_completions: Callable
+    # ``run_text_chat(req, *, sources_display=None, allow_web=True,
+    # force_sse=False)``: the text pipeline (retrieval + web gate + LLM) for
+    # other front doors such as the widget API.
+    run_text_chat: Callable | None = None
 
 
 SOURCES_DISPLAYS = ("list", "collapsed", "hidden")
@@ -492,7 +496,8 @@ def openai_response(model: str, content: str) -> dict:
 def _openai_error(error: ProviderError, request_id: str) -> dict[str, object]:
     return {
         "error": {
-            "message": str(error),
+            # Never echo the provider's own text: clients get a fixed message.
+            "message": "No se pudo completar la respuesta. Inténtalo de nuevo más tarde.",
             "type": "provider_error",
             "code": error.code,
         },
@@ -671,6 +676,24 @@ def create_chat_router(
                 )
             orchestrator.observe_text_request(req)
 
+        return await run_text_chat(req)
+
+    async def run_text_chat(
+        req: ChatCompletionRequest,
+        *,
+        sources_display: str | None = None,
+        allow_web: bool = True,
+        force_sse: bool = False,
+    ):
+        """Answer one text turn.
+
+        Per-request overrides (all default to the route's behaviour):
+        ``sources_display`` replaces ``CHAT_SOURCES_DISPLAY``; ``allow_web``
+        ``False`` forces web search off for this request only (the global
+        mode stays authoritative when it is off); ``force_sse`` streams the
+        legacy (non-adapter) answer as SSE when ``req.stream`` is true.
+        """
+        display = sources_display or dependencies.sources_display
         query = extract_user_query(req.messages)
         if not query:
             raise HTTPException(
@@ -689,7 +712,10 @@ def create_chat_router(
         ):
             scored = dependencies.retrieve_scored_blocks(query, req.top_k)
             rag_blocks = [block for (_, block) in scored]
-            outcome = await dependencies.web_search.resolve(query, scored)
+            if allow_web:
+                outcome = await dependencies.web_search.resolve(query, scored)
+            else:
+                outcome = await dependencies.web_search.resolve(query, scored, allow_web=False)
             if outcome.abstain_message:
                 return await _text_turn_response(
                     outcome.abstain_message,
@@ -816,19 +842,24 @@ def create_chat_router(
                 if tag not in seen_sources:
                     seen_sources.add(tag)
                     sources.append(tag)
-        answer_text += render_sources_section(
-            "Fuentes", sources, dependencies.sources_display
-        )
+        answer_text += render_sources_section("Fuentes", sources, display)
         answer_text += render_sources_section(
             "Fuentes web (no verificadas)",
             web_source_lines(web_items),
-            dependencies.sources_display,
+            display,
         )
 
+        if force_sse and req.stream:
+            return await _text_turn_response(
+                answer_text,
+                req,
+                dependencies.response_normalizer or OpenAIResponseNormalizer(),
+            )
         return openai_response(req.model, answer_text)
 
     return ChatRoutes(
         router=router,
         list_models=list_models,
         openai_chat_completions=openai_chat_completions,
+        run_text_chat=run_text_chat,
     )

@@ -25,7 +25,9 @@ import threading
 try:
     from backend import retrieval as retrieval_core
     from backend import web_search
-    from backend.admin_auth import require_admin
+    from backend import widget_api
+    from backend.admin_auth import ADMIN_PROTECTED_PATHS, AdminGuardMiddleware, require_admin
+    from backend.sites import SiteRegistry
     from backend.llm_mode import LLMMode
     from backend.api.composition import build_grounded_image_composition
     from backend.api.chat import (
@@ -41,7 +43,9 @@ try:
 except ImportError:  # Docker runs this module as top-level ``app``.
     import retrieval as retrieval_core
     import web_search
-    from admin_auth import require_admin
+    import widget_api
+    from admin_auth import ADMIN_PROTECTED_PATHS, AdminGuardMiddleware, require_admin
+    from sites import SiteRegistry
     from llm_mode import LLMMode
     from api.composition import build_grounded_image_composition
     from api.chat import (
@@ -140,6 +144,10 @@ def _error_id(message: str) -> str:
 
 _CORS_ORIGINS, _CORS_CREDENTIALS = cors_settings(os.getenv("CORS_ALLOW_ORIGINS"))
 app = FastAPI(title="RAG Backend – Denso + Léxico + Gemini/Ollama")
+# Admin token checked before the body is read (no buffered uploads, no 422 for
+# unauthenticated callers).  Added first so CORS wraps it and its 401/404
+# carry CORS headers; require_admin stays on each route as a second layer.
+app.add_middleware(AdminGuardMiddleware, paths=ADMIN_PROTECTED_PATHS)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_CORS_ORIGINS,
@@ -833,6 +841,23 @@ chat_routes = create_chat_router(
 )
 app.include_router(chat_routes.router)
 app.include_router(web_search.create_admin_router(web_search_service))
+
+# Widget público (/widget/v1): sitios, sesiones firmadas y chat SSE. Sin
+# WIDGET_SESSION_SECRET todas sus rutas responden 404.
+_settings_db = web_search_service.settings
+if _settings_db is None:
+    logger.warning("[widget] base de ajustes no disponible: /widget/v1 responderá 404")
+app.include_router(
+    widget_api.create_widget_router(
+        sites=SiteRegistry(_settings_db) if _settings_db is not None else None,
+        settings=_settings_db,
+        run_chat=chat_routes.run_text_chat,
+        default_model=DEFAULT_CHAT_MODEL,
+        global_web_mode=lambda: web_search_service.mode.value,
+        ip_per_minute=widget_api.ip_rate_from_environ(os.environ),
+        logger=logger,
+    )
+)
 if image_metrics_router is not None:
     app.include_router(image_metrics_router)
 

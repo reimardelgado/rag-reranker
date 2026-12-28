@@ -114,6 +114,35 @@ def test_persists_across_instances_and_schema_is_idempotent(tmp_path):
     assert rows(str(tmp_path / "settings.db"), "schema_version") == [(ss.SCHEMA_VERSION,)]
 
 
+def test_schema_v2_has_sites_table(tmp_path):
+    store(tmp_path)
+    assert ss.SCHEMA_VERSION == 2
+    with sqlite3.connect(tmp_path / "settings.db") as conn:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(sites)")]
+    assert cols == ["id", "name", "public_key", "allowed_origins", "enabled", "created_at"]
+
+
+def test_v1_database_is_migrated_once_and_keeps_data(tmp_path):
+    path = tmp_path / "settings.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE schema_version (version INTEGER NOT NULL)")
+        conn.execute("INSERT INTO schema_version (version) VALUES (1)")
+        conn.execute(
+            "CREATE TABLE settings (scope TEXT NOT NULL, key TEXT NOT NULL, value_json TEXT NOT NULL, "
+            "updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (scope, key))"
+        )
+        conn.execute(
+            "CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at TEXT, actor TEXT, scope TEXT, "
+            "key TEXT, old_value_json TEXT, new_value_json TEXT)"
+        )
+        conn.execute("INSERT INTO settings VALUES ('global', 'web_search.mode', '\"off\"', 'x', 'a')")
+    for _ in range(2):  # idempotent
+        s = ss.SettingsStore(str(path))
+    assert s.get("web_search.mode") == "off"
+    assert rows(str(path), "schema_version") == [(2,)]
+    assert rows(str(path), "sites") == []
+
+
 def test_creates_missing_parent_directory(tmp_path):
     s = ss.SettingsStore(str(tmp_path / "a" / "b" / "settings.db"))
     s.set("web_search.mode", "off", actor="admin-token")

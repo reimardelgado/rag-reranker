@@ -526,10 +526,16 @@ class WebSearchService:
         }
 
     # ---- one chat turn ----
-    async def resolve(self, query: str, scored: Sequence[tuple[float | None, str]]) -> WebOutcome:
+    async def resolve(
+        self, query: str, scored: Sequence[tuple[float | None, str]], *, allow_web: bool = True
+    ) -> WebOutcome:
+        """Decide one chat turn.  ``allow_web=False`` forces mode ``off`` for
+        this call only (per-site restriction); it never changes the global
+        mode and can never enable the web when the global mode is ``off``."""
         if gate.is_internal_task(query):
             return WebOutcome()
-        gate_config = dataclasses.replace(self.config.gate, mode=self._mode)
+        mode = gate.restricted_mode(self._mode, allow_web=allow_web)
+        gate_config = dataclasses.replace(self.config.gate, mode=mode)
         blocks = [gate.ScoredBlock(block=b, score=s) for (s, b) in scored]
 
         if self._shadow:
@@ -537,11 +543,11 @@ class WebSearchService:
             return WebOutcome(decision=decision)
 
         if gate.is_small_talk(query):
-            self.logger.info("[web-gate] modo=%s: conversacional, no se evalúa", self._mode.value)
+            self.logger.info("[web-gate] modo=%s: conversacional, no se evalúa", mode.value)
             return WebOutcome()
 
         decision = gate.assess_sufficiency(query, blocks, gate_config)
-        forced = gate.wants_web(query) and self._mode is not gate.WebSearchMode.OFF
+        forced = gate.wants_web(query) and mode is not gate.WebSearchMode.OFF
         action = gate.GateAction.WEB if forced else decision.action
         fields = decision.as_log_fields()
         if forced:
@@ -549,17 +555,17 @@ class WebSearchService:
 
         if action is gate.GateAction.INTERNAL:
             self.stats["internas"] += 1
-            self.logger.info("[web-gate] modo=%s: solo corpus interno %s", self._mode.value, fields)
+            self.logger.info("[web-gate] modo=%s: solo corpus interno %s", mode.value, fields)
             return WebOutcome(decision=decision)
         if action is gate.GateAction.ABSTAIN:
             self.stats["abstenciones"] += 1
-            self.logger.info("[web-gate] modo=%s: abstención %s", self._mode.value, fields)
+            self.logger.info("[web-gate] modo=%s: abstención %s", mode.value, fields)
             return WebOutcome(decision=decision, abstain_message=ABSTAIN_WEB_OFF)
 
         items, problem = await self._search(query)
         if items:
             self.logger.info(
-                "[web-gate] modo=%s: buscó fuera (%d resultados) %s", self._mode.value, len(items), fields
+                "[web-gate] modo=%s: buscó fuera (%d resultados) %s", mode.value, len(items), fields
             )
             return WebOutcome(decision=decision, web_items=items)
 
@@ -568,12 +574,12 @@ class WebSearchService:
             self.stats["degradadas"] += 1
             self.logger.info(
                 "[web-gate] modo=%s: web no disponible (%s), solo corpus interno %s",
-                self._mode.value, problem, fields,
+                mode.value, problem, fields,
             )
             return WebOutcome(decision=decision)
         self.stats["abstenciones"] += 1
         self.logger.info(
-            "[web-gate] modo=%s: abstención, web no disponible (%s) %s", self._mode.value, problem, fields
+            "[web-gate] modo=%s: abstención, web no disponible (%s) %s", mode.value, problem, fields
         )
         message = ABSTAIN_NO_WEB_RESULTS if problem == "sin_resultados" else ABSTAIN_WEB_UNAVAILABLE
         return WebOutcome(decision=decision, abstain_message=message)

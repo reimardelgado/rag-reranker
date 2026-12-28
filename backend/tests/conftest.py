@@ -77,6 +77,11 @@ _ISOLATED_ENV_PREFIXES = (
     "DEFAULT_PROVIDER",
     "WEB_SEARCH_",
     "CHAT_SOURCES_DISPLAY",
+    # Secrets and access settings: a real .env value would change auth
+    # behaviour (e.g. the watcher would send a token header).
+    "ADMIN_API_TOKEN",
+    "CORS_ALLOW_ORIGINS",
+    "WIDGET_",
 )
 
 
