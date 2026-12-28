@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo de integración · Asistente Íbero UJA</title>
+<style>
+  /* Estilos del "sitio anfitrión" de ejemplo: no afectan al widget. */
+  body { margin: 0; font: 16px/1.6 Georgia, serif; color: #222; background: #fbfaf7; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 120px; }
+  h1, h2 { line-height: 1.2; }
+  code { background: #eee; padding: 0 4px; }
+  .chat-box { border: 1px solid #ddd; margin: 16px 0 40px; }
+  #asistente-inline { height: 620px; }
+  /* #asistente-institucional no tiene altura fija: el iframe se ajusta al contenido (440-720 px). */
+</style>
+</head>
+<body>
+<main>
+  <h1>Página de ejemplo de un portal anfitrión</h1>
+  <p>Esta página simula un sitio que instala el asistente. Necesita el backend en
+    <code>http://localhost:8088</code> con <code>WIDGET_SESSION_SECRET</code> configurado,
+    el widget compilado (<code>npm run build</code> en <code>widget/</code>) y dos sitios dados de alta
+    con <code>http://localhost:5500</code> (o el origen desde el que sirvas esta página) entre sus
+    dominios permitidos. Las claves las genera el backend al crear cada sitio: sustituye
+    <code>pk_demo</code> y <code>pk_demo_institucional</code> en el código de esta página por las que
+    imprime la CLI. Pasos en <code>widget/demo/README.md</code>.</p>
+
+  <h2>1. Burbuja flotante</h2>
+  <p>El botón de la esquina inferior abre el panel. También se puede abrir desde la página:</p>
+  <p><button type="button" onclick="window.AsistenteIbero && window.AsistenteIbero.open()">Abrir el asistente</button></p>
+
+  <h2>2. Bloque incrustado (preset del sitio)</h2>
+  <div id="asistente-inline" class="chat-box"></div>
+
+  <h2>3. Bloque incrustado con paleta institucional propia</h2>
+  <p>Los colores no se ponen en la etiqueta: vienen de la configuración del sitio en el panel de
+    administración (<code>site.theme.colors</code>). Para esta demo, el sitio
+    de la clave <code>pk_demo_institucional</code> usa, por ejemplo:</p>
+  <pre><code>{
+  "preset": "habitual",
+  "colors": {
+    "primary": "#0b5d3b",     "on_primary": "#ffffff",
+    "header_bg": "#0b3d2e",   "header_text": "#f4f1e8",
+    "background": "#fafaf7",  "surface": "#eaefe8",
+    "text": "#14201a",
+    "user_bubble": "#0b5d3b", "user_text": "#ffffff"
+  }
+}</code></pre>
+  <div id="asistente-institucional" class="chat-box"></div>
+</main>
+
+<!-- Burbuja flotante -->
+<script src="http://localhost:8088/widget/v1/assets/widget.js"
+        data-site-key="pk_demo"
+        data-mode="bubble" defer></script>
+
+<!-- Bloque incrustado, mismo sitio -->
+<script src="http://localhost:8088/widget/v1/assets/widget.js"
+        data-site-key="pk_demo"
+        data-mode="inline"
+        data-target="#asistente-inline" defer></script>
+
+<!-- Bloque incrustado, sitio con paleta institucional (cabecera verde oscuro) -->
+<script src="http://localhost:8088/widget/v1/assets/widget.js"
+        data-site-key="pk_demo_institucional"
+        data-mode="inline"
+        data-target="#asistente-institucional" defer></script>
+</body>
+</html>

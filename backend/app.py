@@ -6,12 +6,15 @@ import hashlib
 import string
 import logging
 import time
+import types
+import uuid
 from typing import List, Optional
 from functools import lru_cache
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 import httpx
 import asyncio
@@ -23,6 +26,11 @@ import threading
 try:
     from backend import retrieval as retrieval_core
     from backend import web_search
+    from backend import widget_api
+    from backend import admin_api
+    from backend.admin_users import AdminUsers
+    from backend.admin_auth import ADMIN_PROTECTED_PATHS, AdminGuardMiddleware, require_admin
+    from backend.sites import SiteRegistry
     from backend.llm_mode import LLMMode
     from backend.api.composition import build_grounded_image_composition
     from backend.api.chat import (
@@ -38,6 +46,11 @@ try:
 except ImportError:  # Docker runs this module as top-level ``app``.
     import retrieval as retrieval_core
     import web_search
+    import widget_api
+    import admin_api
+    from admin_users import AdminUsers
+    from admin_auth import ADMIN_PROTECTED_PATHS, AdminGuardMiddleware, require_admin
+    from sites import SiteRegistry
     from llm_mode import LLMMode
     from api.composition import build_grounded_image_composition
     from api.chat import (
@@ -107,16 +120,48 @@ if not GEM_BASE.endswith("/"):
     raise RuntimeError("GEM_BASE debe terminar con '/'. Ej: https://.../v1beta/openai/")
 
 # ================== App & Middleware ==================
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("rag-pro")
+
+
+def cors_settings(raw: Optional[str]) -> tuple:
+    """``(origins, allow_credentials)`` from ``CORS_ALLOW_ORIGINS``.
+
+    Unset or empty: no cross-origin access (Open WebUI calls server-to-server).
+    ``*`` allows any origin but never with credentials; explicit origins do.
+    """
+    origins = [o.strip() for o in (raw or "").split(",") if o.strip()]
+    if "*" in origins:
+        logger.warning(
+            "[CORS] CORS_ALLOW_ORIGINS contiene '*': se permite cualquier origen "
+            "sin credenciales. Usa una lista explícita de orígenes en producción."
+        )
+        return ["*"], False
+    return origins, bool(origins)
+
+
+def _error_id(message: str) -> str:
+    """Log the current exception with an opaque id and return the id."""
+    error_id = uuid.uuid4().hex
+    logger.exception("%s (error_id=%s)", message, error_id)
+    return error_id
+
+
+_CORS_ORIGINS, _CORS_CREDENTIALS = cors_settings(os.getenv("CORS_ALLOW_ORIGINS"))
 app = FastAPI(title="RAG Backend – Denso + Léxico + Gemini/Ollama")
+# Admin token checked before the body is read (no buffered uploads, no 422 for
+# unauthenticated callers).  Added first so CORS wraps it and its 401/404
+# carry CORS headers; require_admin stays on each route as a second layer.
+app.add_middleware(AdminGuardMiddleware, paths=ADMIN_PROTECTED_PATHS)
+# no-store, nosniff and DENY on every /admin/v1 response (panel API).
+app.add_middleware(admin_api.AdminHeadersMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ALLOW_ORIGINS", "*").split(","),
-    allow_credentials=True,
+    allow_origins=_CORS_ORIGINS,
+    allow_credentials=_CORS_CREDENTIALS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-logger = logging.getLogger("rag-pro")
 
 # ================== Chroma ==================
 chroma_client = chromadb.HttpClient(
@@ -529,12 +574,24 @@ def _backfill_doc_sha256(filename: str, doc_sha256: str) -> int:
         return 0
 
 
-@app.post("/ingest")
+@app.post("/ingest", dependencies=[Depends(require_admin)])
 async def ingest_pdf(file: UploadFile = File(...), ocr: bool = Form(False),
                      force: bool = Form(False)):
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Solo se aceptan PDFs")
     pdf_bytes = await file.read()
+    return ingest_pdf_bytes(file, pdf_bytes, ocr, force)
+
+
+def ingest_pdf_bytes(file, pdf_bytes: bytes, ocr: bool = False, force: bool = False) -> dict:
+    """Ingest one PDF already in memory (``/ingest`` and the admin panel).
+
+    ``file`` is anything with a ``filename`` (the UploadFile, or a namespace
+    from the admin API).  Raises ``HTTPException(400)`` with a Spanish
+    message for a non-PDF name, an unreadable PDF or a PDF without text.
+    """
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Solo se aceptan PDFs")
     doc_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
     if force:
         collection.delete(where={"source": file.filename})
@@ -626,13 +683,15 @@ async def answer(req: AnswerRequest):
 
     try:
         text = await call_llm_with_fallback(req.model, prompt, req.temperature)
-    except Exception as e:
-        from fastapi.responses import JSONResponse
-        logger.exception("Error en LLM")
+    except Exception:
+        # El texto de la excepción puede incluir URLs, claves o respuestas del
+        # proveedor: solo va al log, con un error_id para correlacionarlo.
+        error_id = _error_id("Error en LLM")
         return JSONResponse(status_code=502, content={
             "query": req.query,
-            "answer": f"Error al consultar el LLM: {type(e).__name__}: {e}",
-            "contexts": final_blocks, "model": req.model
+            "answer": "No se pudo generar la respuesta. Inténtalo de nuevo más tarde.",
+            "contexts": final_blocks, "model": req.model,
+            "error_id": error_id,
         })
 
     # ── Añadir fuentes ────────────────────────────────────────────
@@ -682,7 +741,7 @@ def retrieve_hybrid(req: HybridRetrieveRequest):
     return {"query": req.query, "top_k": req.top_k, "contexts": fused}
 
 # ---------- Rebuild BM25 ----------
-@app.post("/rebuild_bm25")
+@app.post("/rebuild_bm25", dependencies=[Depends(require_admin)])
 def rebuild_bm25(batch: int = 1000, cap: Optional[int] = None):
     t0 = time.time()
     try:
@@ -690,24 +749,30 @@ def rebuild_bm25(batch: int = 1000, cap: Optional[int] = None):
         return {"ok": BM25 is not None, "docs_indexed": docs,
                 "seconds": round(time.time() - t0, 2),
                 "cap": (BM25_CAP or None) if cap is None else (cap or None)}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Fallo BM25: {e}")
+    except Exception:
+        error_id = _error_id("[BM25] Fallo al reconstruir el índice")
+        return JSONResponse(status_code=500, content={
+            "detail": "No se pudo reconstruir el índice BM25.", "error_id": error_id,
+        })
 
 @app.get("/bm25_status")
 def bm25_status():
     return {"ready": BM25 is not None, "docs_indexed": len(LEX_CORPUS)}
 
 # ---------- Rerank test ----------
-@app.post("/rerank_test")
+@app.post("/rerank_test", dependencies=[Depends(require_admin)])
 def rerank_test(req: RerankTestRequest):
     try:
         out = rerank_blocks(req.query, req.blocks, keep_top_k=req.top_k)
         return {"query": req.query, "top_k": req.top_k, "contexts": out}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Re-ranker error: {e}")
+    except Exception:
+        error_id = _error_id("[reranker] Fallo en /rerank_test")
+        return JSONResponse(status_code=500, content={
+            "detail": "Error en el re-ranker.", "error_id": error_id,
+        })
 
 # ---------- Retrieve debug ----------
-@app.post("/retrieve_debug")
+@app.post("/retrieve_debug", dependencies=[Depends(require_admin)])
 def retrieve_debug(req: RetrieveRequest):
     return retrieval_core.retrieve_debug_data(
         req.query,
@@ -795,8 +860,46 @@ chat_routes = create_chat_router(
 )
 app.include_router(chat_routes.router)
 app.include_router(web_search.create_admin_router(web_search_service))
+
+# Widget público (/widget/v1): sitios, sesiones firmadas y chat SSE. Sin
+# WIDGET_SESSION_SECRET todas sus rutas responden 404.
+_settings_db = web_search_service.settings
+if _settings_db is None:
+    logger.warning("[widget] base de ajustes no disponible: /widget/v1 responderá 404")
+app.include_router(
+    widget_api.create_widget_router(
+        sites=SiteRegistry(_settings_db) if _settings_db is not None else None,
+        settings=_settings_db,
+        run_chat=chat_routes.run_text_chat,
+        default_model=DEFAULT_CHAT_MODEL,
+        global_web_mode=lambda: web_search_service.mode.value,
+        ip_per_minute=widget_api.ip_rate_from_environ(os.environ),
+        logger=logger,
+    )
+)
 if image_metrics_router is not None:
     app.include_router(image_metrics_router)
+
+# Panel de administración: API /admin/v1 (usuarios locales con sesión) y
+# archivos del panel en /admin/. Se incluye al final para que /admin/web-search
+# y /admin/v1 conserven sus rutas antes del comodín /admin/{ruta}.
+app.include_router(
+    admin_api.create_admin_api_router(
+        store=_settings_db,
+        users=AdminUsers(_settings_db) if _settings_db is not None else None,
+        sites=SiteRegistry(_settings_db) if _settings_db is not None else None,
+        web_search=web_search_service,
+        ingest=lambda filename, data, ocr, force: ingest_pdf_bytes(
+            types.SimpleNamespace(filename=filename), data, ocr, force),
+        rebuild_bm25=lambda: rebuild_bm25(),
+        bm25_status=lambda: bm25_status(),
+        health=lambda: {"ok": True, "llm_mode": LLM_MODE.provider,
+                        "default_model": DEFAULT_CHAT_MODEL},
+        max_upload_bytes=admin_api.max_upload_bytes_from_environ(os.environ),
+        logger=logger,
+    )
+)
+app.include_router(admin_api.create_admin_static_router())
 
 # Keep legacy imports used by scripts and tests while route ownership lives in
 # backend.api.chat.

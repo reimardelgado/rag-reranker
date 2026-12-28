@@ -50,6 +50,17 @@ class WebSearchMode(str, enum.Enum):
     ALWAYS = "always"
 
 
+def restricted_mode(mode: WebSearchMode, *, allow_web: bool) -> WebSearchMode:
+    """Per-request restriction (e.g. a widget site with web search disabled).
+
+    It can only narrow the global mode, never widen it: ``allow_web=False``
+    forces ``off``; ``allow_web=True`` keeps the global mode, so a global
+    ``off`` stays authoritative.
+    """
+
+    return mode if allow_web else WebSearchMode.OFF
+
+
 class GateAction(str, enum.Enum):
     INTERNAL = "internal"  # answer from the corpus only
     WEB = "web"  # internal first, plus web as a secondary, unverified source

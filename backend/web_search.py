@@ -29,6 +29,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import tempfile
 import threading
 import time
@@ -38,9 +39,13 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 try:
+    from backend import settings_store
     from backend import web_search_gate as gate
 except ImportError:  # Docker runs the backend modules as top-level imports.
+    import settings_store
     import web_search_gate as gate
+
+SETTINGS_ACTOR = "admin-token"
 
 
 # ================== Provider contract ==================
@@ -449,12 +454,21 @@ class WebSearchService:
         *,
         clock: Callable[[], float] = time.monotonic,
         budget: SearchBudget | None = None,
+        settings: "settings_store.SettingsStore | None" = None,
     ) -> None:
         self.config = config
         self.provider = provider
         self.logger = logger
+        self.settings = settings
         self._mode = config.gate.mode
         self._shadow = config.gate.shadow
+        if settings is not None:
+            stored_mode = settings.effective("web_search.mode")
+            if stored_mode is not None:
+                self._mode = gate.WebSearchMode(stored_mode)
+            stored_shadow = settings.effective("web_search.shadow")
+            if stored_shadow is not None:
+                self._shadow = stored_shadow
         self.cache = ResultCache(config.cache_ttl_seconds, config.cache_max_entries, clock)
         self.budget = budget or SearchBudget(
             config.max_per_day, config.max_per_month, config.budget_file
@@ -478,6 +492,28 @@ class WebSearchService:
             self._shadow = shadow
         self.logger.info("[web-search] modo=%s sombra=%s (cambio en caliente)", self._mode.value, self._shadow)
 
+    def switch(
+        self, mode: gate.WebSearchMode | None = None, shadow: bool | None = None, actor: str = SETTINGS_ACTOR
+    ) -> bool:
+        """Apply a change now and persist it.  Returns ``False`` when it could
+        not be persisted (no store, or the write failed): it then lasts until
+        the next restart."""
+        persisted = True
+        if mode is not None or shadow is not None:
+            if self.settings is None:
+                persisted = False
+            else:
+                try:
+                    if mode is not None:
+                        self.settings.set("web_search.mode", mode.value, actor=actor)
+                    if shadow is not None:
+                        self.settings.set("web_search.shadow", shadow, actor=actor)
+                except (OSError, sqlite3.Error) as exc:
+                    persisted = False
+                    self.logger.warning("[web-search] no se pudo guardar el cambio: %s", exc)
+        self.set_mode(mode=mode, shadow=shadow)
+        return persisted
+
     def status(self) -> dict[str, object]:
         return {
             "modo": self._mode.value,
@@ -490,10 +526,16 @@ class WebSearchService:
         }
 
     # ---- one chat turn ----
-    async def resolve(self, query: str, scored: Sequence[tuple[float | None, str]]) -> WebOutcome:
+    async def resolve(
+        self, query: str, scored: Sequence[tuple[float | None, str]], *, allow_web: bool = True
+    ) -> WebOutcome:
+        """Decide one chat turn.  ``allow_web=False`` forces mode ``off`` for
+        this call only (per-site restriction); it never changes the global
+        mode and can never enable the web when the global mode is ``off``."""
         if gate.is_internal_task(query):
             return WebOutcome()
-        gate_config = dataclasses.replace(self.config.gate, mode=self._mode)
+        mode = gate.restricted_mode(self._mode, allow_web=allow_web)
+        gate_config = dataclasses.replace(self.config.gate, mode=mode)
         blocks = [gate.ScoredBlock(block=b, score=s) for (s, b) in scored]
 
         if self._shadow:
@@ -501,11 +543,11 @@ class WebSearchService:
             return WebOutcome(decision=decision)
 
         if gate.is_small_talk(query):
-            self.logger.info("[web-gate] modo=%s: conversacional, no se evalúa", self._mode.value)
+            self.logger.info("[web-gate] modo=%s: conversacional, no se evalúa", mode.value)
             return WebOutcome()
 
         decision = gate.assess_sufficiency(query, blocks, gate_config)
-        forced = gate.wants_web(query) and self._mode is not gate.WebSearchMode.OFF
+        forced = gate.wants_web(query) and mode is not gate.WebSearchMode.OFF
         action = gate.GateAction.WEB if forced else decision.action
         fields = decision.as_log_fields()
         if forced:
@@ -513,17 +555,17 @@ class WebSearchService:
 
         if action is gate.GateAction.INTERNAL:
             self.stats["internas"] += 1
-            self.logger.info("[web-gate] modo=%s: solo corpus interno %s", self._mode.value, fields)
+            self.logger.info("[web-gate] modo=%s: solo corpus interno %s", mode.value, fields)
             return WebOutcome(decision=decision)
         if action is gate.GateAction.ABSTAIN:
             self.stats["abstenciones"] += 1
-            self.logger.info("[web-gate] modo=%s: abstención %s", self._mode.value, fields)
+            self.logger.info("[web-gate] modo=%s: abstención %s", mode.value, fields)
             return WebOutcome(decision=decision, abstain_message=ABSTAIN_WEB_OFF)
 
         items, problem = await self._search(query)
         if items:
             self.logger.info(
-                "[web-gate] modo=%s: buscó fuera (%d resultados) %s", self._mode.value, len(items), fields
+                "[web-gate] modo=%s: buscó fuera (%d resultados) %s", mode.value, len(items), fields
             )
             return WebOutcome(decision=decision, web_items=items)
 
@@ -532,12 +574,12 @@ class WebSearchService:
             self.stats["degradadas"] += 1
             self.logger.info(
                 "[web-gate] modo=%s: web no disponible (%s), solo corpus interno %s",
-                self._mode.value, problem, fields,
+                mode.value, problem, fields,
             )
             return WebOutcome(decision=decision)
         self.stats["abstenciones"] += 1
         self.logger.info(
-            "[web-gate] modo=%s: abstención, web no disponible (%s) %s", self._mode.value, problem, fields
+            "[web-gate] modo=%s: abstención, web no disponible (%s) %s", mode.value, problem, fields
         )
         message = ABSTAIN_NO_WEB_RESULTS if problem == "sin_resultados" else ABSTAIN_WEB_UNAVAILABLE
         return WebOutcome(decision=decision, abstain_message=message)
@@ -589,12 +631,15 @@ class WebSearchService:
 
 
 def build_service(environ: Mapping[str, str], logger) -> WebSearchService:
+    """Mode and shadow come from the settings DB when stored, else from env."""
     config = WebSearchConfig.from_environ(environ)
-    service = WebSearchService(config, build_provider(config), logger)
+    settings = settings_store.open_store(environ, logger)
+    service = WebSearchService(config, build_provider(config), logger, settings=settings)
     logger.info(
-        "[web-search] modo=%s sombra=%s proveedor=%s tope=%d/día %d/mes",
-        config.gate.mode.value, config.gate.shadow, config.provider,
+        "[web-search] modo=%s sombra=%s proveedor=%s tope=%d/día %d/mes ajustes=%s",
+        service.mode.value, service.shadow, config.provider,
         config.max_per_day, config.max_per_month,
+        settings.path if settings is not None else "no persistentes",
     )
     return service
 
@@ -612,7 +657,11 @@ def create_admin_router(service: WebSearchService) -> APIRouter:
     """``GET/POST /admin/web-search``, protected by ``WEB_SEARCH_ADMIN_TOKEN``.
 
     Without a configured token the endpoints answer 404: the switch only
-    exists where an operator enabled it.  Changes last until the next restart.
+    exists where an operator enabled it.  ``mode`` and ``shadow`` changes are
+    saved in the settings DB (``SETTINGS_DB_PATH``, audited with actor
+    ``admin-token``) and survive restarts; ``reset_breaker`` is runtime only.
+    If the DB is unavailable the change still applies until the next restart
+    and the response adds ``"persistido": false``.
     """
 
     router = APIRouter()
@@ -645,7 +694,10 @@ def create_admin_router(service: WebSearchService) -> APIRouter:
                 ) from None
         if body.reset_breaker:
             service.breaker.reset()
-        service.set_mode(mode=mode, shadow=body.shadow)
-        return service.status()
+        persisted = service.switch(mode=mode, shadow=body.shadow)
+        status = service.status()
+        if not persisted:
+            status["persistido"] = False
+        return status
 
     return router

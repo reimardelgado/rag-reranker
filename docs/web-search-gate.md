@@ -153,8 +153,35 @@ disponible en este momento").
 
 ### Interruptor en caliente
 
-Solo existe si se define `WEB_SEARCH_ADMIN_TOKEN`; sin él responde 404. Los
-cambios duran hasta el siguiente reinicio.
+Solo existe si se define `WEB_SEARCH_ADMIN_TOKEN`; sin él responde 404.
+
+Los cambios de `mode` y `shadow` **se guardan y sobreviven a los reinicios**.
+Al arrancar, el modo y la sombra salen de la base de ajustes si hay un valor
+guardado; si no, de `WEB_SEARCH_MODE` y `WEB_SEARCH_GATE_SHADOW` como antes (un
+valor guardado manda sobre el `.env`). `reset_breaker` no se guarda: solo
+rearma el disyuntor en ese momento.
+
+- **Dónde se guarda:** en la base SQLite `SETTINGS_DB_PATH` (por defecto
+  `/app/data/settings.db`). En Docker, `/app/data` es la carpeta
+  `./backend_data` del proyecto, así que el archivo es
+  `backend_data/settings.db`. Tabla `settings` (claves `web_search.mode` y
+  `web_search.shadow`, ámbito `global`).
+- **Historial:** cada cambio deja una fila en la tabla `audit_log` (fecha,
+  autor `admin-token`, valor anterior y nuevo). Repetir el mismo valor no
+  escribe nada.
+- **Si la base no se puede abrir** (permisos, disco, ruta inválida): el backend
+  arranca igual, avisa en el log, usa las variables de entorno y los cambios
+  solo duran hasta el siguiente reinicio. La respuesta del `POST` lo indica
+  con `"persistido": false`. Si se cambian modo y sombra a la vez y falla
+  solo la segunda escritura, el modo queda guardado y la sombra no: tras ver
+  `"persistido": false`, consulta el estado después de reiniciar.
+- **Valor editado a mano que no es válido** (por ejemplo `always` sin
+  comillas JSON): se ignora con un aviso en el log y se usa el `.env`; el
+  backend arranca igual.
+- **Volver a los valores del `.env`:** con el backend parado, borrar la fila
+  (`sqlite3 backend_data/settings.db "DELETE FROM settings WHERE key LIKE
+  'web_search.%'"`) o borrar el archivo `backend_data/settings.db` (se pierde
+  también el historial). Al arrancar se vuelve a crear vacío.
 
 ```bash
 # Estado: modo, sombra, proveedor, presupuesto, disyuntor, caché y contadores

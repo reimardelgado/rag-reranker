@@ -5,6 +5,9 @@ backend/.env
 # Chroma runtime database (bind-mounted, ~35 MB)
 /chroma_data/
 
+# Backend settings database (bind-mounted at /app/data)
+/backend_data/
+
 # Python bytecode and caches
 __pycache__/
 *.pyc
@@ -39,3 +42,11 @@ backend/docs/*.pdf
 
 # Registros de scripts/windows/actualizar-sistema.ps1
 /logs/
+
+# Widget frontend (build output and dependencies)
+widget/node_modules/
+widget/dist/
+
+# Admin panel frontend (build output and dependencies)
+admin/node_modules/
+admin/dist/

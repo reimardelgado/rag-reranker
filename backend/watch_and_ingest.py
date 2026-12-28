@@ -1,6 +1,7 @@
 # watch_and_ingest.py
 # Monitorea C:\RAG_Project\backend\docs y lanza ingestas incrementales sin duplicados.
 import hashlib, json, os, queue, signal, subprocess, sys, threading, time
+import urllib.request
 from pathlib import Path
 from config import settings
 import os
@@ -62,10 +63,15 @@ def run_ingest(pdf_path: Path) -> int:
     print(f"[INGEST] {pdf_path.name}")
     return subprocess.call(args, cwd=str(BACKEND), shell=False)
 
-def rebuild_bm25():
+def rebuild_bm25(urlopen=urllib.request.urlopen):
+    # POST con el token de administración (ADMIN_API_TOKEN); sin token el backend responde 404.
+    headers = {}
+    token = (os.getenv("ADMIN_API_TOKEN") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(REBUILD, data=b"", headers=headers, method="POST")
     try:
-        import urllib.request
-        with urllib.request.urlopen(REBUILD, timeout=10) as r:
+        with urlopen(request, timeout=10) as r:
             print("[BM25] rebuild trigger ->", r.read().decode("utf-8", errors="ignore"))
     except Exception as e:
         print("[BM25] rebuild fallo:", e)
