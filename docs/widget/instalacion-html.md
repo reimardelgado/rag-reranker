@@ -25,7 +25,7 @@ El chat se puede mostrar de tres formas. Se elige con `data-mode`.
 |---|---|---|---|
 | **Burbuja** | `bubble` | Un botón redondo en una esquina. Al pulsarlo se abre el chat encima de la página. | Quieres el chat disponible en toda la web sin ocupar sitio. |
 | **Incrustado** | `inline` | El chat ocupa un bloque dentro de la página, como una imagen o un vídeo. | Tienes una página o una sección dedicada al asistente. |
-| **Página completa** | `page` | Un enlace «Abrir Asistente Íbero UJA». Al pulsarlo, el chat se abre a pantalla completa. | Prefieres un enlace sencillo a una pantalla solo de chat. |
+| **Página completa** | `page` | El chat ocupa todo el alto de la ventana, dentro de tu página. | Quieres una página propia del asistente, por ejemplo `/asistente`. |
 
 Puedes usar varias formas a la vez en la misma página, por ejemplo una burbuja y un
 bloque incrustado.
@@ -106,26 +106,28 @@ del navegador muestra `[Asistente Íbero] no se encontró data-target`).
 
 ## Forma 3: página completa
 
-1. Pega este código donde quieras que aparezca el enlace:
+Úsala en una página dedicada al asistente (por ejemplo `https://www.museo.es/asistente`).
+
+1. Pega este código en esa página, donde quieras que empiece el chat:
 
    ```html
-   <div id="asistente-ibero"></div>
+   <div id="asistente-ibero" style="min-height: 100vh"></div>
    <script src="https://chat.ejemplo.es/widget/v1/assets/widget.js" data-site-key="pk_TU_CLAVE" data-mode="page" data-target="#asistente-ibero" defer></script>
    ```
 
 2. Guarda y publica.
 
-**Qué vas a ver:** un enlace con el texto «Abrir Asistente Íbero UJA». Al pulsarlo, el
-navegador deja tu página y abre el chat a pantalla completa, en la dirección del
-servidor del asistente. Para volver, se usa el botón «Atrás» del navegador.
+**Qué vas a ver:** el chat dentro de tu página, ocupando **todo el alto de la ventana**
+(`100vh`) y todo el ancho del `div`. Tu cabecera y tu pie de página siguen en su sitio,
+arriba y abajo del chat.
 
-- El enlace tiene la clase `asistente-ibero-link`. Puedes darle estilo desde la hoja
-  de estilos de tu web, por ejemplo para que parezca un botón.
-- Si no pones `data-target`, no aparece ningún enlace. El chat se abre entonces solo
-  desde tu propio botón (ver [Controlar el chat con JavaScript](api-javascript.md)).
-
-> El código que genera el panel para esta forma trae `style="min-height: 100vh"` en
-> el `div`. Puedes quitarlo: el `div` solo contiene el enlace.
+- Si el `div` no tiene altura, el chat le pone `min-height: 100vh`. Si le das una
+  altura propia (por ejemplo `style="height: 800px"`), el chat la rellena entera.
+- Si **no** pones `data-target` (o no encuentra el `div`), en su lugar aparece un
+  enlace «Abrir Asistente Íbero UJA» justo después del `<script>`. Al pulsarlo, el
+  navegador deja tu página y abre el chat a pantalla completa en el servidor del
+  asistente. El enlace tiene la clase `asistente-ibero-link`, para darle estilo desde
+  tu hoja de estilos. Cambia su texto con [`data-label`](#resumen-de-la-línea-del-script).
 
 ## Burbuja e incrustado a la vez
 
@@ -148,7 +150,8 @@ esquina.
 | `src="https://.../widget/v1/assets/widget.js"` | Sí | Carga el chat desde el servidor del asistente. |
 | `data-site-key="pk_..."` | Sí | La clave de tu sitio. Sin ella, no aparece nada. |
 | `data-mode="..."` | No | `bubble` (por defecto), `inline` o `page`. Cualquier otro valor se trata como `bubble`. |
-| `data-target="#..."` | Con `inline`, sí | El hueco donde se pone el chat. Con `page`, dónde se pone el enlace. Con `bubble` no se usa. |
+| `data-target="#..."` | Con `inline` y `page`, sí | El hueco donde se pone el chat. Con `page` sin hueco, aparece un enlace en su lugar. Con `bubble` no se usa. |
+| `data-label="..."` | No | Con `bubble`, el nombre que lee el lector de pantalla en el botón redondo (por defecto «Abrir chat de Asistente Íbero UJA»). Con `page` sin hueco, el texto del enlace (por defecto «Abrir Asistente Íbero UJA»). |
 | `defer` | Recomendado | Carga el chat sin retrasar tu página. `async` también funciona. |
 
 Escríbelo siempre como una etiqueta `<script ...></script>` normal en el HTML de la

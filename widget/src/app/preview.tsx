@@ -17,6 +17,12 @@ import type { ChatMessage } from "../lib/history";
  */
 export interface PreviewOptions {
   mode?: Mode;
+  /**
+   * Log the theme warnings (unknown keys, pairs below AA) to the console.
+   * Off by default: the preview re-renders on every edit and the admin panel
+   * already shows those problems next to the fields. Real frames always warn.
+   */
+  warnTheme?: boolean;
 }
 
 const PREVIEW_KEY = "preview";
@@ -75,6 +81,7 @@ export function renderPreview(
       api={previewApi(config)}
       storage={storage}
       themeRoot={container.ownerDocument.documentElement}
+      quietTheme={!options.warnTheme}
     />,
     container,
   );

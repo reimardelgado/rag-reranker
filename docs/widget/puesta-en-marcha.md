@@ -211,24 +211,29 @@ Traefik...) que tiene el certificado y reenvía al backend (`8088`).
 
 2. **`PUBLIC_BASE_URL`** con la dirección pública: `PUBLIC_BASE_URL=https://chat.ejemplo.es`.
 3. **La IP real de cada visitante.** Los límites de preguntas cuentan por IP. Detrás de un
-   proxy, sin más ajustes, todas las peticiones parecen venir del proxy y comparten un
-   único límite. Arranca uvicorn con `--proxy-headers` y la IP del proxy, con un archivo
-   `docker-compose.override.yml` junto a `docker-compose.yml`:
+   proxy, todas las peticiones llegan desde la IP del proxy. La imagen del backend ya
+   arranca uvicorn con `--proxy-headers`, que toma la IP real de la cabecera
+   `X-Forwarded-For`, pero **solo** si la petición viene de una IP de confianza. Esa
+   lista sale de la variable `FORWARDED_ALLOW_IPS`, que por defecto vale `127.0.0.1`
+   (nadie de fuera del contenedor: la cabecera se ignora). Añade a tu `.env` la IP
+   desde la que el proxy llega al contenedor:
 
-   ```yaml
-   services:
-     backend:
-       command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8088",
-                 "--proxy-headers", "--forwarded-allow-ips=172.18.0.1"]
+   ```bash
+   FORWARDED_ALLOW_IPS=172.18.0.1
    ```
 
-   Cambia `172.18.0.1` por la IP desde la que el proxy llega al contenedor. Si el proxy
-   corre en la misma máquina, es la puerta de enlace (`Gateway`) de la red de Compose:
-   `docker network inspect rag-reranker_default` (el nombre de la red es el de la
-   carpeta del proyecto seguido de `_default`). Aplica con `docker compose up -d backend`.
+   Si el proxy corre en la misma máquina, es la puerta de enlace (`Gateway`) de la red
+   de Compose: `docker network inspect rag-reranker_default` (el nombre de la red es el
+   de la carpeta del proyecto seguido de `_default`). Varias IP van separadas por comas.
+   Aplica con `docker compose up -d --build backend` (`--build` solo hace falta la
+   primera vez, para que la imagen incluya este arranque).
+
+   **No pongas `*`** salvo que el puerto 8088 solo sea accesible desde el proxy: con `*`,
+   cualquiera podría inventarse su IP en `X-Forwarded-For` y saltarse los límites.
 4. **No dejes el puerto 8088 abierto a internet** si el proxy está en la misma máquina:
    que solo se llegue al backend a través del proxy (cortafuegos, o publica el puerto
-   como `127.0.0.1:8088:8088` en tu override).
+   como `127.0.0.1:8088:8088` con un archivo `docker-compose.override.yml` junto a
+   `docker-compose.yml`).
 5. **No uses `ADMIN_COOKIE_INSECURE`** en este servidor.
 
 ## Una sola réplica

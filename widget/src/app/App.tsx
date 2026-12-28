@@ -30,6 +30,8 @@ export interface AppProps {
   bridge?: Bridge;
   /** Element that receives the theme tokens (default: this document's <html>). */
   themeRoot?: HTMLElement;
+  /** Silence resolveTheme's console warnings (the admin preview shows them itself). */
+  quietTheme?: boolean;
 }
 
 const DEFAULT_NAME = "Asistente Íbero UJA";
@@ -57,7 +59,7 @@ function sourcesDisplay(value: unknown): SourcesDisplay {
   return value === "hidden" || value === "list" ? value : "collapsed";
 }
 
-export function App({ siteKey, mode, api, storage, bridge, themeRoot }: AppProps) {
+export function App({ siteKey, mode, api, storage, bridge, themeRoot, quietTheme }: AppProps) {
   const [state, setState] = useState<ConfigState>({ status: "loading" });
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadConversation(storage, siteKey));
   const [phase, setPhase] = useState<Phase>("idle");
@@ -86,7 +88,7 @@ export function App({ siteKey, mode, api, storage, bridge, themeRoot }: AppProps
       .getConfig()
       .then((cfg) => {
         if (cancelled) return;
-        const theme = resolveTheme(cfg.theme);
+        const theme = quietTheme ? resolveTheme(cfg.theme, () => {}) : resolveTheme(cfg.theme);
         applyTheme(themeRoot ?? document.documentElement, theme);
         setState({ status: "ready", config: cfg, theme });
         bridge?.send(
@@ -203,7 +205,13 @@ export function App({ siteKey, mode, api, storage, bridge, themeRoot }: AppProps
   const send = useCallback(
     (text: string) => {
       const question = text.trim().slice(0, MAX_INPUT);
-      if (!question || blocked) return;
+      if (blocked) return;
+      if (!question) {
+        // Enviar stays available (and wine-red) with an empty field: an empty
+        // submit only returns the focus to the field.
+        inputRef.current?.focus();
+        return;
+      }
       const history = [...messagesRef.current, { role: "user" as const, content: question }];
       persist(history);
       setDraft("");
@@ -398,7 +406,7 @@ export function App({ siteKey, mode, api, storage, bridge, themeRoot }: AppProps
             onInput={(e) => setDraft(e.currentTarget.value)}
             autoFocus={mode === "page"}
           />
-          <button class="send" type="submit" disabled={blocked || draft.trim() === ""}>
+          <button class="send" type="submit" disabled={blocked}>
             {copy.send}
           </button>
         </form>
@@ -416,7 +424,7 @@ function Answer(props: { text: string; streaming: boolean; display: SourcesDispl
       <span class="strata" aria-hidden="true">
         {shown.map((s, i) => (
           <i key={i} class={s.web ? "layer layer--web" : "layer"} style={{ "--i": i }}>
-            {String(i + 1).padStart(2, "0")}
+            <span>{String(i + 1).padStart(2, "0")}</span>
           </i>
         ))}
       </span>

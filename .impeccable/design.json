@@ -1,0 +1,751 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T20:12:18.705Z",
+  "title": "Design System: Asistente Íbero UJA",
+  "extensions": {
+    "world": {
+      "name": "Cerámica íbera",
+      "kind": "new world, created for this product",
+      "presets": "token sets over one markup (ceramica default, cuaderno, habitual)"
+    },
+    "colorMeta": {
+      "fired-clay": {
+        "role": "secondary",
+        "displayName": "Fired clay",
+        "purpose": "Chat header (header_bg) and composer rule.",
+        "canonical": "#d9b48f",
+        "oklch": "oklch(79.3% 0.066 66.6)",
+        "tonalRamp": [
+          "#130801",
+          "#341f06",
+          "#573815",
+          "#775634",
+          "#9b7955",
+          "#c19d79",
+          "#e1c5a9",
+          "#fdebda"
+        ]
+      },
+      "clay-soft": {
+        "role": "secondary",
+        "displayName": "Clay soft",
+        "purpose": "Assistant bubble (surface) and admin preview stage.",
+        "canonical": "#e7ccae",
+        "oklch": "oklch(86.0% 0.050 70.0)",
+        "tonalRamp": [
+          "#110903",
+          "#30210e",
+          "#513b21",
+          "#70593e",
+          "#947b5f",
+          "#b9a083",
+          "#dbc7b1",
+          "#f9ecdf"
+        ]
+      },
+      "pale-slip": {
+        "role": "neutral",
+        "displayName": "Pale slip",
+        "purpose": "Conversation ground, text on wine, admin page ground.",
+        "canonical": "#f2e6d6",
+        "oklch": "oklch(93.0% 0.025 75.3)",
+        "tonalRamp": [
+          "#0e0b06",
+          "#29231a",
+          "#483e31",
+          "#665c4e",
+          "#897e70",
+          "#aea394",
+          "#d2c9bd",
+          "#f3eee6"
+        ]
+      },
+      "slip-paper": {
+        "role": "neutral",
+        "displayName": "Slip paper",
+        "purpose": "Admin top bar, cards, preset cards, dialogs.",
+        "canonical": "#fbf6ef",
+        "oklch": "oklch(97.5% 0.011 76.6)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262420",
+          "#433f3a",
+          "#615d57",
+          "#847f79",
+          "#a8a49d",
+          "#cdcac5",
+          "#f0eeeb"
+        ]
+      },
+      "iron-oxide-wine": {
+        "role": "primary",
+        "displayName": "Iron-oxide wine",
+        "purpose": "The one action color; paints the band.",
+        "canonical": "#6b2a1e",
+        "oklch": "oklch(37.6% 0.096 32.3)",
+        "tonalRamp": [
+          "#1a0402",
+          "#40130b",
+          "#69281c",
+          "#8b473a",
+          "#b26a5b",
+          "#da8e7e",
+          "#f6baad",
+          "#ffe5dd"
+        ]
+      },
+      "wine-deep": {
+        "role": "primary",
+        "displayName": "Wine deep",
+        "purpose": "Admin primary hover and ghost-button text.",
+        "canonical": "#551f15",
+        "oklch": "oklch(31.9% 0.083 32.4)",
+        "tonalRamp": [
+          "#180503",
+          "#3d170f",
+          "#642d22",
+          "#864b3f",
+          "#ac6d60",
+          "#d39284",
+          "#f0bcb1",
+          "#ffe6df"
+        ]
+      },
+      "kiln-ink": {
+        "role": "neutral",
+        "displayName": "Kiln ink",
+        "purpose": "Body text, focus rings, internet tag.",
+        "canonical": "#1e1712",
+        "oklch": "oklch(21.1% 0.015 57.4)",
+        "tonalRamp": [
+          "#0d0a09",
+          "#28231f",
+          "#463e38",
+          "#645c56",
+          "#877e78",
+          "#aca29c",
+          "#d0c9c4",
+          "#f2edea"
+        ]
+      },
+      "burnt-umber": {
+        "role": "neutral",
+        "displayName": "Burnt umber",
+        "purpose": "Admin meta text.",
+        "canonical": "#4a3528",
+        "oklch": "oklch(34.9% 0.037 52.9)",
+        "tonalRamp": [
+          "#110905",
+          "#2f2017",
+          "#503a2d",
+          "#6f584a",
+          "#937b6c",
+          "#b89f8f",
+          "#dac6ba",
+          "#f8ece4"
+        ]
+      },
+      "clay-line": {
+        "role": "neutral",
+        "displayName": "Clay line",
+        "purpose": "Admin hairlines.",
+        "canonical": "#c9a98a",
+        "oklch": "oklch(75.5% 0.057 65.9)",
+        "tonalRamp": [
+          "#120902",
+          "#32200c",
+          "#54391d",
+          "#74573b",
+          "#987a5c",
+          "#be9e7f",
+          "#dec6ae",
+          "#fbecdd"
+        ]
+      },
+      "field-umber": {
+        "role": "neutral",
+        "displayName": "Field umber",
+        "purpose": "Admin field borders.",
+        "canonical": "#8a6a4d",
+        "oklch": "oklch(54.9% 0.059 63.3)",
+        "tonalRamp": [
+          "#130902",
+          "#331f0b",
+          "#56391c",
+          "#75563a",
+          "#9a795b",
+          "#bf9d7f",
+          "#e0c5ae",
+          "#fcebdd"
+        ]
+      },
+      "rust-warning": {
+        "role": "tertiary",
+        "displayName": "Rust warning",
+        "purpose": "Admin AA failures and errors.",
+        "canonical": "#7a2e00",
+        "oklch": "oklch(40.5% 0.117 44.3)",
+        "tonalRamp": [
+          "#1c0300",
+          "#441000",
+          "#6f2400",
+          "#92441d",
+          "#b96742",
+          "#e18c66",
+          "#fcb99c",
+          "#ffe4d2"
+        ]
+      },
+      "rust-wash": {
+        "role": "tertiary",
+        "displayName": "Rust wash",
+        "purpose": "Ground of admin alerts.",
+        "canonical": "#f7dccb",
+        "oklch": "oklch(91.2% 0.038 54.3)",
+        "tonalRamp": [
+          "#110905",
+          "#2f2017",
+          "#503a2d",
+          "#6f584a",
+          "#937b6b",
+          "#b89f8f",
+          "#dac6ba",
+          "#f8ece4"
+        ]
+      },
+      "olive-ok": {
+        "role": "tertiary",
+        "displayName": "Olive ok",
+        "purpose": "Admin success and active states.",
+        "canonical": "#2f5d3a",
+        "oklch": "oklch(43.5% 0.077 150.0)",
+        "tonalRamp": [
+          "#020f04",
+          "#0b2c14",
+          "#1c4b29",
+          "#3c6a46",
+          "#5e8d68",
+          "#82b38b",
+          "#b1d6b7",
+          "#dff6e3"
+        ]
+      },
+      "olive-wash": {
+        "role": "tertiary",
+        "displayName": "Olive wash",
+        "purpose": "Ground of success pills.",
+        "canonical": "#dde8d6",
+        "oklch": "oklch(91.8% 0.027 133.0)",
+        "tonalRamp": [
+          "#090c07",
+          "#20261c",
+          "#3a4334",
+          "#586152",
+          "#7a8474",
+          "#9ea898",
+          "#c5cec0",
+          "#ebf0e8"
+        ]
+      },
+      "humus": {
+        "role": "preset-cuaderno",
+        "displayName": "Humus",
+        "purpose": "Cuaderno header and user bubble.",
+        "canonical": "#3b2a1e",
+        "oklch": "oklch(30.1% 0.033 56.3)",
+        "tonalRamp": [
+          "#100a06",
+          "#2d2118",
+          "#4d3b2f",
+          "#6c594c",
+          "#907c6e",
+          "#b5a091",
+          "#d8c7bc",
+          "#f7ece5"
+        ]
+      },
+      "survey-tape": {
+        "role": "preset-cuaderno",
+        "displayName": "Survey tape",
+        "purpose": "Cuaderno action fill; never carries text.",
+        "canonical": "#ff4f8b",
+        "oklch": "oklch(68.8% 0.215 4.1)",
+        "tonalRamp": [
+          "#260007",
+          "#58001b",
+          "#8c0032",
+          "#b4004f",
+          "#df2c71",
+          "#ff5b95",
+          "#ff9abe",
+          "#ffd4e7"
+        ]
+      },
+      "sieve-paper": {
+        "role": "preset-cuaderno",
+        "displayName": "Sieve paper",
+        "purpose": "Cuaderno ground and header text.",
+        "canonical": "#e6e0d3",
+        "oklch": "oklch(90.8% 0.019 86.2)",
+        "tonalRamp": [
+          "#0d0b07",
+          "#27241c",
+          "#443f35",
+          "#625d52",
+          "#858074",
+          "#aaa498",
+          "#cecac0",
+          "#f1eee8"
+        ]
+      },
+      "card-paper": {
+        "role": "preset-cuaderno",
+        "displayName": "Card paper",
+        "purpose": "Cuaderno surface.",
+        "canonical": "#efeadf",
+        "oklch": "oklch(93.8% 0.016 86.4)",
+        "tonalRamp": [
+          "#0c0b08",
+          "#26241e",
+          "#433f36",
+          "#615d54",
+          "#848076",
+          "#a9a49a",
+          "#cecac2",
+          "#f0eee9"
+        ]
+      },
+      "habitual-blue": {
+        "role": "preset-habitual",
+        "displayName": "Habitual blue",
+        "purpose": "Lo habitual action, header and user bubble.",
+        "canonical": "#2563eb",
+        "oklch": "oklch(54.6% 0.215 262.9)",
+        "tonalRamp": [
+          "#000233",
+          "#000e70",
+          "#0025ae",
+          "#104dd4",
+          "#3575fe",
+          "#589cff",
+          "#92c8ff",
+          "#ccefff"
+        ]
+      },
+      "habitual-mist": {
+        "role": "preset-habitual",
+        "displayName": "Habitual mist",
+        "purpose": "Lo habitual surface.",
+        "canonical": "#f3f4f6",
+        "oklch": "oklch(96.7% 0.003 264.5)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232425",
+          "#3f4041",
+          "#5d5e5f",
+          "#7f8082",
+          "#a4a4a6",
+          "#cacacc",
+          "#eeeeef"
+        ]
+      },
+      "habitual-ink": {
+        "role": "preset-habitual",
+        "displayName": "Habitual ink",
+        "purpose": "Lo habitual text.",
+        "canonical": "#111827",
+        "oklch": "oklch(21.0% 0.032 264.7)",
+        "tonalRamp": [
+          "#080b11",
+          "#1e2430",
+          "#374051",
+          "#555e70",
+          "#778094",
+          "#9ba5b9",
+          "#c3cbdb",
+          "#eaeff8"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "purpose": "Admin input fields; Lo habitual ground.",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#808080",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      }
+    },
+    "siteColorKeys": {
+      "primary": "--c-action",
+      "on_primary": "--c-on-action",
+      "header_bg": "--c-header-bg",
+      "header_text": "--c-header-text",
+      "background": "--c-bg",
+      "surface": "--c-surface",
+      "text": "--c-text",
+      "user_bubble": "--c-user-bg",
+      "user_text": "--c-user-text"
+    },
+    "aaPairs": [
+      [
+        "on_primary",
+        "primary"
+      ],
+      [
+        "header_text",
+        "header_bg"
+      ],
+      [
+        "text",
+        "background"
+      ],
+      [
+        "text",
+        "surface"
+      ],
+      [
+        "user_text",
+        "user_bubble"
+      ]
+    ],
+    "derivedTokens": {
+      "--c-accent-text": "primary if AA on background and surface, else text",
+      "--c-muted": "softest blend of text toward background keeping AA on background, surface and field",
+      "--c-header-muted": "softest blend of header_text toward header_bg keeping AA",
+      "--c-field": "background lifted 60% toward white when text is darker than the ground",
+      "--c-band": "primary if 3:1 against header_bg, else header_text",
+      "--c-action-hover": "color-mix(primary 82%, text)",
+      "--c-line": "color-mix(text 22%, background)",
+      "--c-field-border": "color-mix(text 55%, background)",
+      "--c-chip-hover": "color-mix(primary 12%, background)"
+    },
+    "presets": {
+      "ceramica": {
+        "label": "Cerámica íbera",
+        "colors": {
+          "primary": "#6b2a1e",
+          "on_primary": "#f2e6d6",
+          "header_bg": "#d9b48f",
+          "header_text": "#1e1712",
+          "background": "#f2e6d6",
+          "surface": "#e7ccae",
+          "text": "#1e1712",
+          "user_bubble": "#6b2a1e",
+          "user_text": "#f2e6d6"
+        },
+        "fonts": {
+          "display": "Alegreya 600",
+          "body": "Alegreya Sans"
+        },
+        "radii": {
+          "bubble": "14px",
+          "tail": "4px",
+          "control": "999px"
+        },
+        "border": "1.5px",
+        "motif": "painted band of concentric semicircles"
+      },
+      "cuaderno": {
+        "label": "Cuaderno de excavación",
+        "colors": {
+          "primary": "#ff4f8b",
+          "on_primary": "#1e1712",
+          "header_bg": "#3b2a1e",
+          "header_text": "#e6e0d3",
+          "background": "#e6e0d3",
+          "surface": "#efeadf",
+          "text": "#1e1712",
+          "user_bubble": "#3b2a1e",
+          "user_text": "#e6e0d3"
+        },
+        "fonts": {
+          "display": "Atkinson Hyperlegible 700",
+          "body": "Atkinson Hyperlegible",
+          "mono": "Red Hat Mono"
+        },
+        "radii": {
+          "all": "0"
+        },
+        "border": "1px",
+        "motif": "graph-paper log, F-n field cards, stratigraphic source column"
+      },
+      "habitual": {
+        "label": "Lo habitual",
+        "colors": {
+          "primary": "#2563eb",
+          "on_primary": "#ffffff",
+          "header_bg": "#2563eb",
+          "header_text": "#ffffff",
+          "background": "#ffffff",
+          "surface": "#f3f4f6",
+          "text": "#111827",
+          "user_bubble": "#2563eb",
+          "user_text": "#ffffff"
+        },
+        "fonts": {
+          "display": "system-ui 600",
+          "body": "system-ui"
+        },
+        "radii": {
+          "bubble": "16px",
+          "control": "10px"
+        },
+        "border": "1px",
+        "motif": "none"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Admin page and dialog titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Chat name in the header; admin section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Messages, inputs and form text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, field labels, source summary."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Status line, chips, sources, footer, hints."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Data only: hex values, keys, code, field numbers."
+      },
+      "cuaderno-body": {
+        "displayName": "Cuaderno body",
+        "purpose": "Body face of the Cuaderno preset."
+      },
+      "cuaderno-title": {
+        "displayName": "Cuaderno title",
+        "purpose": "Header name in the Cuaderno preset."
+      },
+      "habitual-title": {
+        "displayName": "Habitual title",
+        "purpose": "Header name in the Lo habitual preset."
+      }
+    },
+    "shadows": [
+      {
+        "name": "launcher",
+        "value": "0 6px 18px rgba(20,12,8,.28)",
+        "purpose": "Floating chat launcher."
+      },
+      {
+        "name": "panel",
+        "value": "0 18px 48px rgba(20,12,8,.30), 0 2px 6px rgba(20,12,8,.18)",
+        "purpose": "Open bubble panel on the host page."
+      },
+      {
+        "name": "menu",
+        "value": "0 10px 28px rgba(30,23,18,.18)",
+        "purpose": "Admin user menu."
+      },
+      {
+        "name": "dialog",
+        "value": "0 20px 48px rgba(30,23,18,.35)",
+        "purpose": "Admin dialogs."
+      },
+      {
+        "name": "toast",
+        "value": "0 8px 24px rgba(30,23,18,.3)",
+        "purpose": "Admin toasts."
+      },
+      {
+        "name": "savebar",
+        "value": "0 -6px 18px rgba(30,23,18,.1)",
+        "purpose": "Sticky save bar."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every transition and entrance."
+      },
+      {
+        "name": "settle",
+        "value": "280ms, opacity 0 and translateY(6px) to rest",
+        "purpose": "A new chat turn (the one authored moment)."
+      },
+      {
+        "name": "rise",
+        "value": "260ms, opacity 0 and translateY(12px) to rest",
+        "purpose": "Bubble panel opening."
+      },
+      {
+        "name": "hover",
+        "value": "160ms background-color",
+        "purpose": "Buttons and chips."
+      },
+      {
+        "name": "thinking",
+        "value": "1.2s dot pulse, 0.15s stagger",
+        "purpose": "Answer in progress."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "all animations off under prefers-reduced-motion: reduce",
+        "purpose": "Accessibility."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "widget-narrow",
+        "value": "380px"
+      },
+      {
+        "name": "widget-fullscreen",
+        "value": "480px"
+      },
+      {
+        "name": "admin-one-column",
+        "value": "720px"
+      },
+      {
+        "name": "admin-drawer",
+        "value": "1100px"
+      },
+      {
+        "name": "admin-two-color-columns",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Enviar (send button)",
+      "kind": "button",
+      "refersTo": "send-button",
+      "description": "The chat's primary action; wine at rest, disabled only when sending is impossible.",
+      "html": "<button class=\"ds-send\" type=\"button\">Enviar</button>",
+      "css": ".ds-send { font-family: 'Alegreya Sans', system-ui, sans-serif; height: 44px; padding: 0 24px; border: 0; border-radius: 999px; background: #6b2a1e; color: #f2e6d6; font-size: 15px; font-weight: 700; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-send:hover { background: #5d271c; } .ds-send:focus-visible { outline: 2px solid #1e1712; outline-offset: 2px; } .ds-send:active { background: #551f15; } .ds-send:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Composer input",
+      "kind": "input",
+      "refersTo": "composer-input",
+      "description": "The question field beside Enviar.",
+      "html": "<input class=\"ds-composer\" type=\"text\" placeholder=\"Escribe tu pregunta…\" aria-label=\"Escribe tu pregunta\">",
+      "css": ".ds-composer { font-family: 'Alegreya Sans', system-ui, sans-serif; height: 44px; min-width: 240px; padding: 0 16px; border-radius: 999px; border: 1.5px solid #7d746a; background: #faf5ef; color: #1e1712; font-size: 15px; caret-color: #6b2a1e; } .ds-composer::placeholder { color: #5e554d; opacity: 1; } .ds-composer:hover { border-color: #6b2a1e; } .ds-composer:focus-visible { outline: 2px solid #6b2a1e; outline-offset: 1px; } .ds-composer:active { border-color: #1e1712; }"
+    },
+    {
+      "name": "Suggestion chip",
+      "kind": "chip",
+      "refersTo": "suggestion-chip",
+      "description": "A suggested question under the greeting; sends on click.",
+      "html": "<button class=\"ds-chip\" type=\"button\">¿Dónde está Puente Tablas?</button>",
+      "css": ".ds-chip { font-family: 'Alegreya Sans', system-ui, sans-serif; min-height: 32px; padding: 6px 12px; border-radius: 999px; border: 1.5px solid #6b2a1e; background: #f2e6d6; color: #6b2a1e; font-size: 13px; font-weight: 500; line-height: 1.3; cursor: pointer; transition: background-color 160ms cubic-bezier(0.16,1,0.3,1); } .ds-chip:hover { background: #e2cfc0; } .ds-chip:focus-visible { outline: 2px solid #1e1712; outline-offset: 2px; } .ds-chip:active { background: #e2cfc0; }"
+    },
+    {
+      "name": "Assistant answer with sources",
+      "kind": "card",
+      "refersTo": "bubble-assistant",
+      "description": "Assistant bubble with a numbered sources list; internet sources are tagged.",
+      "html": "<div class=\"ds-bubble\"><p>Está a unos 6 km al norte de Jaén, en una meseta sobre el río Guadalbullón.</p><ol class=\"ds-sources\"><li><span>1</span><span>Jaen_tierra_ibera_DEFINITIVO.pdf p.112</span></li><li><span>2</span><span><b class=\"ds-tag\">Internet</b><a href=\"#\">Oppidum de Puente Tablas</a></span></li></ol></div>",
+      "css": ".ds-bubble { font-family: 'Alegreya Sans', system-ui, sans-serif; max-width: 340px; padding: 12px 16px; border-radius: 14px 14px 14px 4px; background: #e7ccae; color: #1e1712; font-size: 15px; line-height: 1.5; } .ds-bubble p { margin: 0; } .ds-sources { list-style: none; margin: 12px 0 0; padding: 12px 0 0; border-top: 1.5px solid #c3b8ab; display: grid; gap: 4px; font-size: 13px; line-height: 1.4; } .ds-sources li { display: grid; grid-template-columns: 22px 1fr; } .ds-sources li > span:first-child { font-weight: 700; color: #6b2a1e; } .ds-tag { display: inline-block; font-size: 12px; padding: 0 6px; margin-right: 4px; border-radius: 4px; background: #1e1712; color: #e7ccae; } .ds-sources a { color: #6b2a1e; text-underline-offset: 2px; } .ds-sources a:hover { color: #551f15; } .ds-sources a:focus-visible { outline: 2px solid #1e1712; outline-offset: 2px; } .ds-sources a:active { color: #1e1712; }"
+    },
+    {
+      "name": "Painted header band",
+      "kind": "custom",
+      "refersTo": "chat-header",
+      "description": "Signature: the clay header with the band of concentric semicircles drawn in the band paint.",
+      "html": "<header class=\"ds-head\"><div class=\"ds-head__top\"><span class=\"ds-seal\"></span><div><b>Asistente Íbero UJA</b><small>En línea · responde con documentos</small></div></div><div class=\"ds-band\"></div></header>",
+      "css": ".ds-head { font-family: 'Alegreya Sans', system-ui, sans-serif; width: 400px; background: #d9b48f; color: #1e1712; } .ds-head__top { display: flex; gap: 12px; align-items: center; padding: 12px 16px; } .ds-head b { display: block; font: 600 18px/1.25 Alegreya, Georgia, serif; } .ds-head small { font-size: 13px; color: #564638; } .ds-seal { width: 36px; height: 36px; border-radius: 50%; border: 2px solid #6b2a1e; background: radial-gradient(circle at 50% 100%, #6b2a1e 0 5px, transparent 5px 8px, #6b2a1e 8px 10px, transparent 10px 13px, #6b2a1e 13px 15px, transparent 15px), #f2e6d6; } .ds-band { position: relative; height: 34px; border-top: 3px solid #6b2a1e; border-bottom: 6px solid #6b2a1e; background: radial-gradient(circle at 50% 100%, #6b2a1e 0 3px, transparent 3px 6px, #6b2a1e 6px 8px, transparent 8px 11px, #6b2a1e 11px 13px, transparent 13px 16px, #6b2a1e 16px 18px, transparent 18px) 0 100% / 42px 22px repeat-x, #d9b48f; } .ds-band::after { content: \"\"; position: absolute; left: 0; right: 0; bottom: 24px; border-top: 1.5px solid #6b2a1e; } .ds-head:hover .ds-seal { border-color: #551f15; } .ds-head:focus-visible { outline: 2px solid #1e1712; } .ds-head:active { opacity: 1; }"
+    },
+    {
+      "name": "Errata (error with retry)",
+      "kind": "custom",
+      "refersTo": "send-button",
+      "description": "Error state between double wine rules, naming the problem and the recovery.",
+      "html": "<div class=\"ds-errata\" role=\"alert\"><p class=\"ds-errata__t\">No se pudo responder</p><p>Ha fallado la respuesta. Vuelve a intentarlo en unos segundos.</p><button class=\"ds-retry\" type=\"button\">Reintentar</button></div>",
+      "css": ".ds-errata { font-family: 'Alegreya Sans', system-ui, sans-serif; width: 360px; display: grid; gap: 8px; justify-items: start; padding: 12px 4px; border-block: 3px double #6b2a1e; background: #f2e6d6; color: #1e1712; font-size: 15px; } .ds-errata p { margin: 0; } .ds-errata__t { font-weight: 700; color: #6b2a1e; } .ds-retry { font-family: 'Alegreya Sans', system-ui, sans-serif; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid #6b2a1e; background: transparent; color: #6b2a1e; font-weight: 700; cursor: pointer; } .ds-retry:hover { background: #e2cfc0; } .ds-retry:focus-visible { outline: 2px solid #1e1712; outline-offset: 2px; } .ds-retry:active { background: #e2cfc0; } .ds-retry:disabled { opacity: 0.55; }"
+    },
+    {
+      "name": "Admin primary button",
+      "kind": "button",
+      "refersTo": "admin-primary",
+      "description": "Guardar, Crear sitio, Entrar.",
+      "html": "<button class=\"ds-primary\" type=\"button\">Guardar</button>",
+      "css": ".ds-primary { font-family: 'Alegreya Sans', system-ui, sans-serif; height: 40px; padding: 0 20px; border: 0; border-radius: 999px; background: #6b2a1e; color: #f2e6d6; font-size: 15px; font-weight: 700; cursor: pointer; } .ds-primary:hover { background: #551f15; } .ds-primary:focus-visible { outline: 2px solid #1e1712; outline-offset: 2px; } .ds-primary:active { background: #551f15; } .ds-primary:disabled { opacity: 0.55; cursor: not-allowed; }"
+    },
+    {
+      "name": "Admin ghost button",
+      "kind": "button",
+      "refersTo": "admin-ghost",
+      "description": "Descartar, Cancelar, secondary actions.",
+      "html": "<button class=\"ds-ghost\" type=\"button\">Descartar</button>",
+      "css": ".ds-ghost { font-family: 'Alegreya Sans', system-ui, sans-serif; height: 40px; padding: 0 20px; border: 1.5px solid #6b2a1e; border-radius: 999px; background: transparent; color: #551f15; font-size: 15px; font-weight: 700; cursor: pointer; } .ds-ghost:hover { background: rgba(107,42,30,0.08); } .ds-ghost:focus-visible { outline: 2px solid #1e1712; outline-offset: 2px; } .ds-ghost:active { background: rgba(107,42,30,0.16); } .ds-ghost:disabled { opacity: 0.55; }"
+    },
+    {
+      "name": "Admin color row with AA check",
+      "kind": "input",
+      "refersTo": "admin-input",
+      "description": "Swatch, label with Del estilo or Restablecer, and a mono hex field; failing pairs get a rust border.",
+      "html": "<div class=\"ds-color\"><span class=\"ds-sw\" style=\"background:#1e1712\"></span><label for=\"ds-hex\">Texto<small>Del estilo</small></label><input id=\"ds-hex\" class=\"ds-hex\" value=\"#1e1712\"></div>",
+      "css": ".ds-color { font-family: 'Alegreya Sans', system-ui, sans-serif; display: grid; grid-template-columns: 34px minmax(0,1fr) 96px; gap: 8px; align-items: center; max-width: 340px; color: #1e1712; } .ds-sw { width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(30,23,18,0.35); } .ds-color label { font-size: 13px; font-weight: 500; display: grid; } .ds-color small { color: #4a3528; font-weight: 400; } .ds-hex { font-family: 'Red Hat Mono', ui-monospace, monospace; height: 32px; width: 96px; padding: 0 8px; border-radius: 8px; border: 1.5px solid #8a6a4d; background: #fff; font-size: 13px; } .ds-hex:hover { border-color: #6b2a1e; } .ds-hex:focus-visible { outline: 2px solid #1e1712; outline-offset: 2px; } .ds-hex:active { border-color: #1e1712; } .ds-hex[aria-invalid=\"true\"] { border: 2px solid #7a2e00; }"
+    },
+    {
+      "name": "Admin top bar with band",
+      "kind": "nav",
+      "refersTo": "admin-card",
+      "description": "Product name, site select, tabs with a wine underline, and the painted band below.",
+      "html": "<nav class=\"ds-bar\"><b>Asistente Íbero UJA</b><a href=\"#\" aria-current=\"page\">Apariencia</a><a href=\"#\">Funciones</a><a href=\"#\">Instalación</a></nav><div class=\"ds-aband\"></div>",
+      "css": ".ds-bar { font-family: 'Alegreya Sans', system-ui, sans-serif; display: flex; align-items: stretch; gap: 16px; padding: 0 24px; min-height: 60px; background: #fbf6ef; color: #1e1712; } .ds-bar b { align-self: center; font: 600 18px/1.25 Alegreya, Georgia, serif; margin-right: 24px; } .ds-bar a { display: flex; align-items: center; padding: 0 16px; font-weight: 700; color: #4a3528; text-decoration: none; border-bottom: 3px solid transparent; } .ds-bar a:hover { color: #1e1712; } .ds-bar a[aria-current=\"page\"] { color: #1e1712; border-bottom-color: #6b2a1e; } .ds-bar a:focus-visible { outline: 2px solid #1e1712; outline-offset: -4px; } .ds-bar a:active { color: #6b2a1e; } .ds-aband { height: 16px; border-top: 2px solid #6b2a1e; border-bottom: 4px solid #6b2a1e; background: radial-gradient(circle at 50% 100%, #6b2a1e 0 2px, transparent 2px 4px, #6b2a1e 4px 5.5px, transparent 5.5px 7.5px, #6b2a1e 7.5px 9px, transparent 9px) 0 100% / 22px 10px repeat-x, #fbf6ef; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Painted Vessel",
+    "overview": "This is a new visual world, **\"Cerámica íbera\"**, created for this product; nothing in it is inherited from an earlier brand. The chat is read as an Iberian painted pot: a fired-clay header, a pale-slip ground, and an iron-oxide wine that does two jobs at once, painting the motifs and marking every action. The signature move is a band of painted concentric semicircles between ruled lines, drawn as line in CSS gradients, never as an image or a texture.\n\nThe world serves a working tool. The widget is a standard chat (header, conversation log, composer) and the admin panel is a standard settings workbench (top bar, tabs, form, live preview). The world lends type, palette, density and the one painted band; it never supplies layout, navigation or controls. The usual blue-and-white help-desk look is kept out of the default; it exists only as the opt-in \"Lo habitual\" preset.\n\n**Presets are token sets over one markup.** The three styles a site can pick (`ceramica`, the default; `cuaderno`; `habitual`) share the same DOM and behavior. They differ only in the `html[data-preset]` scope (fonts, radii, border weight, motif rules) and in nine site-configurable color tokens. A site's own colors override any of the nine; everything else (hover, lines, muted text, the band paint) is derived from them, so a palette re-skins the whole panel and the launcher.",
+    "keyCharacteristics": [
+      "Warm earthen light theme: clay, slip and ink, with wine as the single action color.",
+      "One painted band of concentric semicircles; in the admin it appears only in the top bar and the login card.",
+      "Pill-shaped controls and 14px bubbles with a 4px \"tail\" corner on the speaker's side.",
+      "Sources are first-class: numbered, with internet sources tagged and marked as unverified.",
+      "Every text/ground pair is AA (4.5:1) in every preset and in every accepted custom palette."
+    ],
+    "rules": [
+      {
+        "name": "The One Paint Rule",
+        "body": "Wine (or the site's `primary`) is the only color that marks actions; the same paint draws the band. Nothing else in the panel is saturated.",
+        "section": "colors"
+      },
+      {
+        "name": "The Contrast Is Data Rule",
+        "body": "A color is accepted only when all five text/ground pairs reach 4.5:1. A palette that fails is never \"close enough\": Guardar stays disabled, the server refuses it, and the frame falls back to the preset.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** change a preset by changing tokens and `html[data-preset]` rules only; the markup and behavior stay shared by all three.",
+      "**Do** read every color from the nine `--c-*` tokens or their derivatives, so a site palette re-skins the motifs, the launcher and the admin preview at once.",
+      "**Do** draw the band and the seal as line in the band paint (`--c-band`), never as raster textures or photographs.",
+      "**Do** keep Enviar in the action color at rest; disable it only when sending is impossible (busy, offline, rate limited).",
+      "**Do** keep all five text/ground pairs at 4.5:1 and show the measured ratio when one fails.",
+      "**Do** use mono only for data: hex values, keys, code and field numbers."
+    ],
+    "donts": [
+      "**Don't** add a second accent color or saturated decoration; state colors (rust, olive) appear only where they carry meaning in the admin.",
+      "**Don't** put the painted band anywhere in the admin except the top bar and the login card.",
+      "**Don't** use glyphs or emoji as icons; icons are stroked SVG (2px, round caps).",
+      "**Don't** ship hard offset shadows, side stripes on rounded boxes, or gradient text.",
+      "**Don't** render text in Cuaderno's survey-tape pink (#ff4f8b); it only fills, never writes."
+    ]
+  }
+}

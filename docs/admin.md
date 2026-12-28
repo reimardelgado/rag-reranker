@@ -149,7 +149,11 @@ Devuelve el código de los tres modos del widget:
 
 - `bubble`: burbuja flotante que abre el chat.
 - `inline`: el chat dentro de la página, en un contenedor `<div id="asistente-ibero">`.
-- `page`: el chat ocupando la página.
+- `page`: el chat a página completa, para una página propia (por ejemplo
+  `/asistente`). Es un `<div id="asistente-ibero" style="min-height: 100vh">` más el
+  script con `data-mode="page"`: el chat rellena ese contenedor, con todo el alto de
+  la ventana. Es lo que dice la pista «El chat ocupa toda la página» de la sección
+  **Instalación** del panel. Ver [Instalación en HTML](widget/instalacion-html.md#forma-3-página-completa).
 
 ```html
 <script src="https://chat.ejemplo.es/widget/v1/assets/widget.js"
@@ -215,9 +219,10 @@ para paginar y `scope` para filtrar por ámbito exacto: `global`, `site:<id>` o
   servidor accesible desde fuera: la cookie viajaría sin cifrar.
 - **Una sola réplica:** el límite de intentos por IP vive en la memoria del proceso,
   igual que los del widget.
-- **Detrás de un proxy:** arranca uvicorn con `--proxy-headers
-  --forwarded-allow-ips=<IP del proxy>` para que el límite por IP use la IP real, y
-  sirve el panel por HTTPS.
+- **Detrás de un proxy:** la imagen del backend arranca uvicorn con
+  `--proxy-headers`; define `FORWARDED_ALLOW_IPS=<IP del proxy>` en `.env` (por
+  defecto `127.0.0.1`) para que el límite por IP use la IP real, y sirve el panel por
+  HTTPS. Ver [Puesta en marcha](widget/puesta-en-marcha.md#https-y-proxy-inverso).
 
 `/admin/web-search` (con `WEB_SEARCH_ADMIN_TOKEN`) y los endpoints de mantenimiento
 con `ADMIN_API_TOKEN` (`/ingest`, `/rebuild_bm25`, ...) siguen funcionando igual;
@@ -237,5 +242,8 @@ el panel es una alternativa con usuarios, no los sustituye.
 
 Al arrancar, el backend actualiza la base de ajustes al **esquema v3**: añade las
 tablas `admin_users` y `admin_sessions` sin tocar los ajustes, los sitios ni el
-registro existentes. Una versión anterior del backend no abre una base v3: la ignora
-y usa las variables de entorno.
+registro existentes. Una versión anterior del backend (que solo conoce el esquema
+v2) no abre una base v3: al arrancar registra el aviso «base de ajustes no
+disponible», **no la modifica** y funciona solo con las variables de entorno. Mientras
+tanto, los cambios de ajustes no se guardan y, sin base, no hay sitios: el widget
+responde `404` en todas sus rutas. Al volver a la versión nueva todo sigue donde estaba.

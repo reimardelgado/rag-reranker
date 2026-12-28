@@ -54,6 +54,19 @@ describe("Login", () => {
     );
   });
 
+  it("keeps Entrar available when empty and names the missing fields instead of sending", async () => {
+    const { fetch, calls } = mockFetch([]);
+    render(<Login api={new AdminApi({ fetch })} onLoggedIn={() => {}} />, root);
+    const button = root.querySelector<HTMLButtonElement>("button[type='submit']")!;
+    expect(button.disabled).toBe(false);
+    await submit("", "");
+    expect(root.querySelector("[role='alert']")?.textContent).toBe("Escribe tu usuario y tu contraseña.");
+    expect(document.activeElement).toBe(root.querySelector("#login-user"));
+    await submit("ana", "");
+    expect(document.activeElement).toBe(root.querySelector("#login-pass"));
+    expect(calls).toHaveLength(0);
+  });
+
   it("calls onLoggedIn with the session", async () => {
     const { fetch } = mockFetch([json(200, { username: "ana", csrf_token: "t" })]);
     let me: unknown = null;

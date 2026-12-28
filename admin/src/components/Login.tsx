@@ -1,24 +1,38 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { RateLimitedError } from "../lib/api";
 import type { AdminApi, Me } from "../lib/api";
 import { formatWait } from "../lib/format";
 import { Icon } from "./ui";
 
 const GENERIC = "Usuario o contraseña incorrectos.";
+const MISSING = "Escribe tu usuario y tu contraseña.";
 
 export function Login({ api, onLoggedIn, notice }: { api: AdminApi; onLoggedIn: (me: Me) => void; notice?: string }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const userRef = useRef<HTMLInputElement>(null);
+  const passRef = useRef<HTMLInputElement>(null);
 
   const submit = async (event: Event) => {
     event.preventDefault();
     if (busy) return;
+    // Entrar stays available: an incomplete form names what is missing and
+    // moves the focus there instead of sending.
+    // Read the fields themselves: a submit can arrive before the last input
+    // event's state update has rendered.
+    const user = (userRef.current?.value ?? username).trim();
+    const pass = passRef.current?.value ?? password;
+    if (!user || !pass) {
+      setError(MISSING);
+      (user ? passRef : userRef).current?.focus();
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      onLoggedIn(await api.login(username.trim(), password));
+      onLoggedIn(await api.login(user, pass));
     } catch (e) {
       setPassword("");
       if (e instanceof RateLimitedError) {
@@ -51,6 +65,7 @@ export function Login({ api, onLoggedIn, notice }: { api: AdminApi; onLoggedIn: 
             <input
               class="in"
               id="login-user"
+              ref={userRef}
               name="username"
               autocomplete="username"
               autoCapitalize="none"
@@ -65,6 +80,7 @@ export function Login({ api, onLoggedIn, notice }: { api: AdminApi; onLoggedIn: 
             <input
               class="in"
               id="login-pass"
+              ref={passRef}
               name="password"
               type="password"
               autocomplete="current-password"
@@ -80,7 +96,7 @@ export function Login({ api, onLoggedIn, notice }: { api: AdminApi; onLoggedIn: 
               {error}
             </p>
           )}
-          <button class="primary primary--block" type="submit" disabled={busy || !username.trim() || !password} aria-busy={busy}>
+          <button class="primary primary--block" type="submit" disabled={busy} aria-busy={busy}>
             {busy ? "Entrando…" : "Entrar"}
           </button>
         </form>

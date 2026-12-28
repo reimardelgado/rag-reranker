@@ -93,6 +93,20 @@ desaparece; al volver, se monta de nuevo con la conversación de la pestaña.
 En modo desarrollo, React (`StrictMode`) monta los componentes dos veces. El código de
 arriba ya lo tiene en cuenta: solo queda un chat.
 
+**Si prefieres no añadir el script en cada montaje** (por ejemplo, porque ya lo cargas
+una vez en el HTML base con su `data-target`), basta con crear el hueco con el mismo
+`id` y llamar a `window.AsistenteIbero.mount()` cuando la ruta se haya pintado:
+
+```jsx
+useEffect(() => {
+  window.AsistenteIbero?.mount();
+}, []);
+```
+
+`mount()` monta los scripts del chat nuevos y vuelve a montar los chats cuyo hueco se
+creó de nuevo; los que ya están montados no se tocan. Ver
+[Controlar el chat con JavaScript](api-javascript.md#volver-a-montar-el-chat-en-aplicaciones-de-una-sola-página).
+
 ### Chat incrustado en Vue 3
 
 Crea el componente `AsistenteIbero.vue`:
@@ -194,13 +208,14 @@ Si usas Angular con renderizado en el servidor (SSR), ejecuta el contenido de
 ### Abrir el chat desde tu código
 
 `window.AsistenteIbero.open()` abre la burbuja desde un botón tuyo. Ver
-[Controlar el chat con JavaScript](api-javascript.md). En TypeScript, declara el tipo
-una vez:
+[Controlar el chat con JavaScript](api-javascript.md). Al cambiar de ruta no hace falta
+limpiar nada más: si el hueco de un chat incrustado desaparece, `open()` deja de
+apuntar a él. En TypeScript, declara el tipo una vez:
 
 ```ts
 declare global {
   interface Window {
-    AsistenteIbero?: { open(): void; close(): void; toggle(): void };
+    AsistenteIbero?: { open(): void; close(): void; toggle(): void; mount(): void };
   }
 }
 export {};
@@ -259,8 +274,9 @@ pegar HTML. Suele llamarse «código personalizado», «HTML», «insertar códi
 de webs no ponen tu HTML directamente en la página: lo meten en un `iframe` suyo, con
 otra dirección. Entonces el chat queda dentro de dos marcos y el navegador exige que
 **todas** esas direcciones estén entre los dominios permitidos. Si no se puede saber
-cuál es esa dirección, usa la forma «página completa» (un enlace) o un enlace normal a
-la dirección del chat.
+cuál es esa dirección, usa la forma «página completa» **sin** `data-target` (solo pone
+un enlace que abre el chat fuera de tu página) o un enlace normal a la dirección del
+chat.
 
 ## Plan B: un `iframe` simple
 
@@ -277,4 +293,5 @@ Diferencias con el script:
 
 - La altura es **fija**: cambia `600px` si hace falta. No se ajusta sola al contenido.
 - No hay burbuja ni `window.AsistenteIbero`.
+- Para un chat a página completa, usa `mode=page` y dale al `iframe` `height:100vh`.
 - El dominio de tu web tiene que estar igualmente entre los **dominios permitidos**.

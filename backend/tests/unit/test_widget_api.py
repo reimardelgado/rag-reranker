@@ -634,6 +634,103 @@ def test_global_ip_limit_on_config_and_session(tmp_path):
     _assert_429(h.client.post("/widget/v1/session", json={"key": h.site.public_key}), 20)
 
 
+def test_frame_and_assets_share_a_generous_ip_budget(tmp_path):
+    # 4x WIDGET_IP_RATE_PER_MINUTE: ip_per_minute=2 -> 8 page/asset loads per minute.
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=2)
+    key = h.site.public_key
+    for i in range(4):
+        assert h.client.get(f"/widget/v1/frame?key={key}").status_code == 200, i
+        assert h.client.get("/widget/v1/assets/app.js").status_code == 200, i
+    # The 9th load in the same instant is over budget (refill 8/60 tokens per second).
+    _assert_frame_429(h.client.get(f"/widget/v1/frame?key={key}"), 8)
+    _assert_429(h.client.get("/widget/v1/assets/app.js"), 8)
+    # Unknown keys count too, and the limit answers before the key lookup.
+    _assert_frame_429(h.client.get("/widget/v1/frame?key=nada"), 8)
+    h.clock.now += 7
+    _assert_429(h.client.get("/widget/v1/assets/app.js"), 1)
+    h.clock.now += 1
+    assert h.client.get("/widget/v1/assets/app.js").status_code == 200
+
+
+def test_frame_budget_is_separate_from_the_api_budget(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=1)
+    key = h.site.public_key
+    assert h.client.get(f"/widget/v1/config?key={key}").status_code == 200
+    _assert_429(h.client.get(f"/widget/v1/config?key={key}"), 60)
+    # Page loads still work while the API budget is spent...
+    for _ in range(4):
+        assert h.client.get(f"/widget/v1/frame?key={key}").status_code == 200
+    _assert_frame_429(h.client.get(f"/widget/v1/frame?key={key}"), 15)
+    # ...and spending the page budget does not touch the API budget.
+    h.clock.now += 60
+    assert h.client.get(f"/widget/v1/config?key={key}").status_code == 200
+
+
+def _assert_frame_429(r, retry_after):
+    """/frame over budget: the styled Spanish page, never raw JSON, with Retry-After."""
+    assert r.status_code == 429
+    assert r.headers["retry-after"] == str(retry_after)
+    assert r.headers["content-type"] == "text/html; charset=utf-8"
+    assert r.headers["cache-control"] == "no-store"
+    assert _frame_headers(r) == "frame-ancestors *"
+    _assert_styled_shell(r.text)
+    assert "Hay muchas solicitudes en este momento" in r.text
+    unit = "segundo" if retry_after == 1 else "segundos"
+    assert f"Vuelve a intentarlo en {retry_after} {unit}." in r.text
+    assert UNAVAILABLE_TEXT not in r.text
+    assert "Demasiadas solicitudes. Espera" not in r.text and "detail" not in r.text
+
+
+def test_frame_429_page_at_the_boundary(tmp_path):
+    # ip_per_minute=1 -> 4 page loads per minute; the 5th gets the styled 429 page.
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=1)
+    key = h.site.public_key
+    for i in range(4):
+        r = h.client.get(f"/widget/v1/frame?key={key}")
+        assert (r.status_code, r.text) == (200, "<!doctype html><title>widget real</title>"), i
+        assert "retry-after" not in r.headers
+    _assert_frame_429(h.client.get(f"/widget/v1/frame?key={key}"), 15)
+    # Retry-After counts down and the page text follows it.
+    h.clock.now += 14
+    _assert_frame_429(h.client.get(f"/widget/v1/frame?key={key}"), 1)
+    h.clock.now += 1
+    assert h.client.get(f"/widget/v1/frame?key={key}").status_code == 200
+
+
+def test_frame_429_page_is_the_same_for_any_key(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=1)
+    for _ in range(4):
+        h.client.get("/widget/v1/assets/app.js")
+    known = h.client.get(f"/widget/v1/frame?key={h.site.public_key}")
+    unknown = h.client.get("/widget/v1/frame?key=nada")
+    _assert_frame_429(known, 15)
+    assert known.text == unknown.text
+    for leak in ("portal-a", "Portal A", "a.example"):
+        assert leak not in known.text
+
+
+def test_assets_and_api_keep_json_429(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=1)
+    for _ in range(4):
+        assert h.client.get("/widget/v1/assets/app.js").status_code == 200
+    r = h.client.get("/widget/v1/assets/app.js")
+    _assert_429(r, 15)
+    assert r.headers["content-type"] == "application/json"
+    assert h.client.get(f"/widget/v1/config?key={h.site.public_key}").status_code == 200
+    r = h.client.get(f"/widget/v1/config?key={h.site.public_key}")
+    _assert_429(r, 60)
+    assert r.headers["content-type"] == "application/json"
+
+
+def test_frame_and_assets_limit_is_per_ip(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path), ip_per_minute=1)
+    for _ in range(4):
+        assert h.client.get("/widget/v1/assets/app.js").status_code == 200
+    assert h.client.get("/widget/v1/assets/app.js").status_code == 429
+    other = TestClient(h.app, client=("198.51.100.7", 5000))
+    assert other.get("/widget/v1/assets/app.js").status_code == 200
+
+
 # ------------------------------------------------------------ frame and assets
 
 
@@ -680,17 +777,93 @@ def test_frame_placeholder_when_not_built(tmp_path):
     assert _frame_headers(r) == "frame-ancestors https://a.example https://b.example:8443"
 
 
-@pytest.mark.parametrize("query", ["", "?key=nada"])
-def test_frame_unknown_key_404(tmp_path, query):
+UNAVAILABLE_TEXT = "El asistente no está disponible en este sitio"
+UNAVAILABLE_HINT = (
+    "Si eres responsable de esta página, revisa la clave del sitio y los dominios "
+    "permitidos en el panel de administración."
+)
+
+
+def _assert_styled_shell(text):
+    """The "Cerámica íbera" shell shared by the unavailable and the 429 page."""
+    low = text.lower()
+    assert '<html lang="es">' in text
+    assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in text
+    # Default tokens: slip ground, clay header band, wine accent, kiln ink text.
+    for token in ("#f2e6d6", "#d9b48f", "#6b2a1e", "#1e1712"):
+        assert token in low, token
+    # The painted semicircle seal, inline.
+    assert "<svg" in low and 'aria-hidden="true"' in text
+    assert "prefers-reduced-motion" in low
+    # Self-contained: no scripts, stylesheets, images, fonts or other external resources.
+    for marker in ("<script", "<link", "<img", "src=", "href=", "http://", "https://",
+                   "url(", "@import", "@font-face", "javascript:"):
+        assert marker not in low, marker
+    assert not re.search(r"\son[a-z]+\s*=", low)  # no inline event handlers
+
+
+def test_unavailable_page_text_contrast_is_aa():
+    # Every text colour the page uses, on the ground it sits on.
+    pairs = [("#1e1712", "#f2e6d6"), ("#4a3528", "#f2e6d6"), ("#1e1712", "#d9b48f")]
+
+    def lum(hex_):
+        chans = [int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in chans]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    page = widget_api.UNAVAILABLE_PAGE.lower()
+    for fg, bg in pairs:
+        assert fg in page and bg in page
+        hi, lo = sorted((lum(fg), lum(bg)), reverse=True)
+        assert (hi + 0.05) / (lo + 0.05) >= 4.5, (fg, bg)
+
+
+def _assert_unavailable_page(r):
+    """Unknown or disabled key on /frame: a small Spanish HTML page, never raw JSON."""
+    assert r.status_code == 404
+    assert r.headers["content-type"].startswith("text/html")
+    assert r.headers["cache-control"] == "no-store"
+    # No data on the page, so any host may frame it.
+    assert _frame_headers(r) == "frame-ancestors *"
+    assert r.headers["content-type"] == "text/html; charset=utf-8"
+    assert "retry-after" not in r.headers
+    _assert_styled_shell(r.text)
+    assert UNAVAILABLE_TEXT in r.text
+    assert UNAVAILABLE_HINT in r.text
+    assert "Not Found" not in r.text and "detail" not in r.text
+    # Nothing about any site leaks into the page.
+    for leak in ("portal-a", "Portal A", "a.example"):
+        assert leak not in r.text
+
+
+@pytest.mark.parametrize("query", ["", "?key=nada", "?key=pk_inexistente"])
+def test_frame_unknown_key_shows_unavailable_page(tmp_path, query):
     h = Harness(tmp_path, dist_dir=_dist(tmp_path))
-    r = h.client.get(f"/widget/v1/frame{query}")
-    assert (r.status_code, r.json()) == (404, GENERIC_404)
+    _assert_unavailable_page(h.client.get(f"/widget/v1/frame{query}"))
 
 
-def test_frame_disabled_site_404(tmp_path):
+def test_frame_disabled_site_shows_unavailable_page(tmp_path):
     h = Harness(tmp_path, dist_dir=_dist(tmp_path))
     h.registry.set_enabled("portal-a", False, actor="t")
-    assert h.client.get(f"/widget/v1/frame?key={h.site.public_key}").status_code == 404
+    r = h.client.get(f"/widget/v1/frame?key={h.site.public_key}")
+    _assert_unavailable_page(r)
+    assert "widget real" not in r.text
+
+
+def test_frame_unavailable_page_identical_for_unknown_and_disabled(tmp_path):
+    h = Harness(tmp_path, dist_dir=_dist(tmp_path))
+    unknown = h.client.get("/widget/v1/frame?key=nada")
+    h.registry.set_enabled("portal-a", False, actor="t")
+    disabled = h.client.get(f"/widget/v1/frame?key={h.site.public_key}")
+    assert unknown.text == disabled.text
+    assert dict(unknown.headers) == dict(disabled.headers)
+
+
+def test_api_routes_keep_json_404_for_unknown_key(h):
+    r = h.client.get("/widget/v1/config?key=nada")
+    assert (r.status_code, r.json()) == (404, GENERIC_404)
+    r = h.client.post("/widget/v1/session", json={"key": "nada"})
+    assert (r.status_code, r.json()) == (404, GENERIC_404)
 
 
 def test_assets_served_with_nosniff(tmp_path):

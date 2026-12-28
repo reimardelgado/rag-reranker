@@ -669,6 +669,8 @@ main:focus {
   grid-template-columns: 34px minmax(0, 1fr) 96px;
   align-items: center;
   gap: var(--s2);
+  /* Keeps the hex field next to its label when the grid drops to 2 columns. */
+  max-width: 340px;
 }
 
 .color .sw {
@@ -751,6 +753,18 @@ main:focus {
   font-weight: 700;
   font-size: 13px;
   white-space: nowrap;
+}
+
+/* Stored theme already fails AA: informative, never blocking. */
+.stored-notice {
+  margin: 0 0 var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 /* Texts */
@@ -909,7 +923,18 @@ main:focus {
 
 .savebar__actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: var(--s2);
+}
+
+.save-blocked {
+  margin: 0;
+  max-width: 42ch;
+  color: var(--warn);
+  font-weight: 700;
+  font-size: 13px;
 }
 
 .save-error {
@@ -1559,6 +1584,12 @@ progress {
   .work {
     padding-left: var(--s4);
     padding-right: var(--s4);
+  }
+
+  /* Room to scroll the last controls clear of the floating preview toggle
+     (on the form, so the sticky save bar still rests on the bottom edge). */
+  .work > .form {
+    padding-bottom: 72px;
   }
 
   .savebar {

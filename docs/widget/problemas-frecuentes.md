@@ -13,10 +13,12 @@ lo que dice la consola del navegador.
 
 - [No aparece la burbuja ni el chat](#no-aparece-la-burbuja-ni-el-chat)
 - [El chat se abre pero sale un error del navegador](#el-chat-se-abre-pero-sale-un-error-del-navegador)
-- [El chat muestra {"detail": "Not Found"}](#el-chat-muestra-detail-not-found)
 - [«El asistente no está disponible en este sitio»](#el-asistente-no-está-disponible-en-este-sitio)
+- [El chat muestra {"detail": "Not Found"}](#el-chat-muestra-detail-not-found)
 - [«Has enviado muchas preguntas seguidas»](#has-enviado-muchas-preguntas-seguidas)
+- [«Hay muchas solicitudes en este momento»](#hay-muchas-solicitudes-en-este-momento)
 - [El chat incrustado se ve aplastado](#el-chat-incrustado-se-ve-aplastado)
+- [En una aplicación (React, Vue, Angular) el chat no vuelve a aparecer](#en-una-aplicación-react-vue-angular-el-chat-no-vuelve-a-aparecer)
 - [La web usa https y el asistente http](#la-web-usa-https-y-el-asistente-http)
 - [La política de seguridad (CSP) de tu web bloquea el chat](#la-política-de-seguridad-csp-de-tu-web-bloquea-el-chat)
 - [Otros mensajes del chat](#otros-mensajes-del-chat)
@@ -75,33 +77,39 @@ Content Security Policy directive: "frame-ancestors https://otra-web.es"
 
 **Qué vas a ver:** el chat con su saludo dentro del panel o del bloque.
 
-## El chat muestra {"detail": "Not Found"}
+## «El asistente no está disponible en este sitio»
 
-Dentro del panel o del bloque aparece solo el texto `{"detail":"Not Found"}`.
+Dentro del panel, del bloque o de la página completa aparece una página con los
+colores del asistente y el aviso «El asistente no está disponible en este sitio»,
+seguido de «Si eres responsable de esta página, revisa la clave del sitio y los
+dominios permitidos en el panel de administración.»
 
-**Causa:** el servidor no reconoce la clave. Puede ser que:
+**Causa:** el servidor no acepta la clave de tu sitio. Puede ser que:
 
 - la clave esté **mal copiada** (falta o sobra algún carácter);
 - el administrador haya **generado una clave nueva** y la antigua ya no sirva;
 - tu sitio esté **desactivado** en el panel.
 
-**Solución:** pide al administrador el código actual de tu sitio (sección
-**Instalación** del panel), sustituye la línea entera en tu página y recarga.
-
-## «El asistente no está disponible en este sitio»
-
-Este mensaje sale **dentro del chat**. Significa que el chat se cargó, pero el servidor
-ya no acepta tu sitio. Suele pasar cuando, con la página abierta, el administrador:
-
-- **desactiva** el sitio, o
-- **genera una clave nueva**.
+Si el mensaje aparece **con la página ya abierta** (el chat funcionaba y de repente
+sale), el administrador acaba de desactivar el sitio o de generar una clave nueva.
 
 **Solución:**
 
-1. Recarga la página. Si ahora ves `{"detail":"Not Found"}`, sigue los pasos de
-   [ese apartado](#el-chat-muestra-detail-not-found).
+1. Pide al administrador el código actual de tu sitio (sección **Instalación** del
+   panel), sustituye la línea entera en tu página y recarga.
 2. Si el sitio se desactivó a propósito (por mantenimiento, por ejemplo), espera a que
    el administrador lo vuelva a activar.
+
+## El chat muestra {"detail": "Not Found"}
+
+Dentro del panel o del bloque aparece solo el texto `{"detail":"Not Found"}`.
+
+**Causa:** el chat está **apagado en el servidor** (el administrador no ha configurado
+`WIDGET_SESSION_SECRET`, o la base de ajustes no está disponible). Con una clave
+incorrecta verías, en cambio, «El asistente no está disponible en este sitio».
+
+**Solución:** avisa al administrador; ver
+[Puesta en marcha](puesta-en-marcha.md).
 
 ## «Has enviado muchas preguntas seguidas»
 
@@ -121,6 +129,19 @@ ponerlo entre 1 y 120 por minuto).
 Si el límite se alcanza al **abrir** el chat, en lugar de ese aviso puede salir «No se
 pudo cargar el asistente. Recarga la página para intentarlo de nuevo.». Espera un
 minuto y recarga.
+
+## «Hay muchas solicitudes en este momento»
+
+En lugar del chat aparece una página con los colores del asistente y el aviso «Hay
+muchas solicitudes en este momento», seguido de «Vuelve a intentarlo en N segundos.»
+
+**Causa:** desde tu conexión se cargó el chat muchísimas veces en un minuto (el límite
+de carga es 4 veces el de las preguntas al servidor). Suele pasar al recargar la página
+muchas veces seguidas o cuando muchas personas comparten la misma conexión.
+
+**Qué hacer:** espera los segundos que indica y recarga la página. Si pasa a menudo con
+uso normal, pide al administrador que suba `WIDGET_IP_RATE_PER_MINUTE` (ver
+[Puesta en marcha](puesta-en-marcha.md)).
 
 ## El chat incrustado se ve aplastado
 
@@ -149,6 +170,21 @@ con `max-height` o `height: 100%` dentro de un contenedor bajo).
 
 **Qué vas a ver:** el chat con la cabecera, los mensajes y el cuadro de escribir
 completos.
+
+## En una aplicación (React, Vue, Angular) el chat no vuelve a aparecer
+
+Tu aplicación cambia de ruta sin recargar la página. Al volver a la ruta del chat, el
+hueco está vacío, o tu botón «Pregunta al asistente» no hace nada.
+
+**Causa:** la aplicación borró el hueco del chat y creó uno nuevo, pero nadie le dijo
+al chat que se montara otra vez.
+
+**Solución:** usa el componente de [Instalación en aplicaciones](instalacion-frameworks.md)
+(añade el script al montar la ruta), o llama a `window.AsistenteIbero.mount()` después
+de crear el hueco. Ver [Controlar el chat con JavaScript](api-javascript.md#volver-a-montar-el-chat-en-aplicaciones-de-una-sola-página).
+
+Los chats cuyo hueco desaparece se olvidan solos: `window.AsistenteIbero.open()` nunca
+intenta abrir un bloque que ya no está en la página.
 
 ## La web usa https y el asistente http
 
@@ -216,3 +252,4 @@ Content-Security-Policy: default-src 'self'; script-src 'self' https://chat.ejem
 | «Sin conexión. Comprueba tu conexión a internet y vuelve a intentarlo.» | El dispositivo no tiene internet. | Revisa la conexión y pulsa **Reintentar**. |
 | «No se pudo cargar el asistente. Recarga la página para intentarlo de nuevo.» | El chat no pudo arrancar (el servidor no respondió o se superó el límite al abrirlo). | Espera un minuto y recarga la página. |
 | «El asistente todavía no está disponible en este servidor. Vuelve a intentarlo más tarde.» | El servidor no tiene instalada la parte visual del chat. | Avisa al administrador. |
+| «Hay muchas solicitudes en este momento. Vuelve a intentarlo en N segundos.» en lugar del chat | Desde tu conexión se cargó el chat muchísimas veces en un minuto (el límite de carga es 4 veces el de las preguntas al servidor). | Espera los segundos que indica y recarga. Ver [«Hay muchas solicitudes en este momento»](#hay-muchas-solicitudes-en-este-momento). |

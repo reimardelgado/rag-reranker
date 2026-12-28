@@ -18,11 +18,13 @@ export interface AparienciaProps {
   draft: Values;
   update: (key: string, value: unknown) => void;
   warnings: AaWarning[];
+  /** Non-blocking: the stored theme already fails AA (empty when it passes). */
+  storedNotice?: string;
   serverError: string;
   onBlurCheck: () => void;
 }
 
-export function Apariencia({ draft, update, warnings, serverError, onBlurCheck }: AparienciaProps) {
+export function Apariencia({ draft, update, warnings, storedNotice = "", serverError, onBlurCheck }: AparienciaProps) {
   const theme = draft["site.theme"] as ThemeValue;
   const colors = effectiveColors(theme);
   const setTheme = (patch: Partial<ThemeValue>) => update("site.theme", { ...theme, ...patch });
@@ -74,6 +76,11 @@ export function Apariencia({ draft, update, warnings, serverError, onBlurCheck }
         <legend>
           Colores <span class="legend-hint">· cambian sólo los que toques; el resto sigue al estilo base</span>
         </legend>
+        {storedNotice && (
+          <p class="stored-notice" id="aa-stored" role="status">
+            {storedNotice}
+          </p>
+        )}
         <div class="colors">
           {COLOR_KEYS.map((key) => (
             <ColorRow

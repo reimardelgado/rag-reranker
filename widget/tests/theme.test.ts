@@ -161,3 +161,16 @@ describe("resolveTheme", () => {
     expect(t.vars["--c-accent-text"]).toBe(PRESETS.habitual.colors.text);
   });
 });
+
+describe("band paint (--c-band)", () => {
+  it("paints the preset motifs with the primary color when it stands out from the header", () => {
+    const t = resolveTheme({ preset: "ceramica" }, vi.fn());
+    expect(t.vars["--c-band"]).toBe(PRESETS.ceramica.colors.primary);
+  });
+
+  it("falls back to the header text when the primary is too close to the header ground", () => {
+    const colors = { primary: "#0b3d2e", on_primary: "#ffffff", header_bg: "#0b3d2e", header_text: "#ffffff" };
+    const t = resolveTheme({ preset: "ceramica", colors }, vi.fn());
+    expect(t.vars["--c-band"]).toBe("#ffffff");
+  });
+});

@@ -5,7 +5,7 @@ configuración por sitio, sesiones, chat en streaming, la página del iframe y s
 archivos. La versión 1 es **solo texto** (sin imágenes).
 
 > Esta página es para quien opera el backend. La guía para integrar el widget en una
-> página web está en `docs/widget/` (en preparación).
+> página web está en [`docs/widget/`](widget/README.md).
 
 ## Cómo funciona
 
@@ -51,7 +51,7 @@ los sitios. Si no se puede abrir, `/widget/v1` responde `404` y el log lo indica
 | Variable | Defecto | Uso |
 |---|---|---|
 | `WIDGET_SESSION_SECRET` | (vacío: API desactivada) | Firma de los tokens de sesión (HMAC-SHA256). |
-| `WIDGET_IP_RATE_PER_MINUTE` | `60` | Límite global por IP para `/config` y `/session` (1-10000). |
+| `WIDGET_IP_RATE_PER_MINUTE` | `60` | Límite global por IP para `/config` y `/session` (1-10000). `/frame` y `/assets` tienen 4 veces este valor. |
 | `WIDGET_DIST_DIR` | `<repositorio>/widget/dist` | Carpeta con la compilación del widget (`index.html` y `assets/`). |
 | `SETTINGS_DB_PATH` | `/app/data/settings.db` | Base SQLite con los ajustes, los sitios y el registro de cambios. |
 
@@ -381,8 +381,16 @@ widget, o una página provisional en español si todavía no. Cabeceras:
   `frame-ancestors 'none'` si el sitio no tiene orígenes.
 - `X-Content-Type-Options: nosniff`
 - `Referrer-Policy: strict-origin-when-cross-origin`
+- `Cache-Control: no-store`
 
-Clave desconocida o sitio desactivado: `404`.
+Clave desconocida, ausente o de un sitio desactivado: `404` con una **página HTML**
+pequeña en español, «El asistente no está disponible en este sitio.», en lugar de
+JSON, para que el iframe no muestre texto técnico. Es la misma página en todos los
+casos, sin recursos externos ni datos del sitio, y por eso lleva
+`frame-ancestors *` (además de las otras tres cabeceras). Sin
+`WIDGET_SESSION_SECRET` sigue siendo el `404` JSON de todas las rutas.
+
+Cuenta para el límite de carga por IP (ver [Límites](#límites-de-solicitudes)).
 
 ### `GET /widget/v1/assets/<ruta>`
 
@@ -391,11 +399,14 @@ Archivos de `widget/dist/assets/` (JavaScript, CSS, fuentes, imágenes) con
 esa carpeta: `..`, rutas absolutas, barras invertidas, segmentos que empiezan por
 punto o cualquier ruta que salga de la carpeta responden `404`.
 
+Cuenta para el límite de carga por IP.
+
 ## Límites de solicitudes
 
 | Límite | Clave | Valor |
 |---|---|---|
 | Global por IP | IP | `WIDGET_IP_RATE_PER_MINUTE` (60/min) en `/config` y `/session`. |
+| Carga por IP | IP | 4 × `WIDGET_IP_RATE_PER_MINUTE` (240/min) en `/frame` y `/assets`, juntos. Es aparte del global: cargar páginas no gasta el cupo de la API. |
 | Sesión por sitio | sitio + IP | `rate_limit.per_minute` del sitio (20/min) en `/session`. |
 | Chat por sitio | sitio + IP | `rate_limit.per_minute` del sitio (20/min) en `/chat`. |
 
@@ -410,9 +421,11 @@ varias réplicas del backend, cada una contaría por su cuenta, y un reinicio lo
 a cero. Es lo previsto para el despliegue actual (una réplica). Se guardan como
 máximo 10 000 claves; cuando se llena, se descarta la menos usada recientemente.
 
-**Detrás de un proxy.** La IP es la de la conexión. Si el backend está detrás de un
-proxy inverso, arranca uvicorn con `--proxy-headers --forwarded-allow-ips=<IP del
-proxy>`; si no, todas las solicitudes parecerán venir del proxy y compartirán límite.
+**Detrás de un proxy.** La IP es la de la conexión. La imagen del backend arranca
+uvicorn con `--proxy-headers --forwarded-allow-ips=$FORWARDED_ALLOW_IPS` (por defecto
+`127.0.0.1`): define `FORWARDED_ALLOW_IPS` en `.env` con la IP del proxy inverso; si
+no, todas las solicitudes parecerán venir del proxy y compartirán límite. Ver
+[Puesta en marcha](widget/puesta-en-marcha.md#https-y-proxy-inverso).
 
 ## Endpoints de mantenimiento: token antes de leer el cuerpo
 

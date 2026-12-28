@@ -2,7 +2,7 @@
 
 Sistema RAG (Retrieval-Augmented Generation) con búsqueda híbrida (densa + léxica), fusión RRF y reranking con cross-encoder, desplegado en Docker con interfaz Open WebUI.
 
-> **Estado actual (2026-10-07):** Todas las dependencias Python y las imágenes Docker están fijadas a versiones verificadas. La persistencia de ChromaDB fue corregida y respaldada. El archivo `.env` requiere tanto `GEMINI_API_KEY` como `WEBUI_SECRET_KEY`. Consultar **[ACTUALIZACION_PROYECTO_2026.md](ACTUALIZACION_PROYECTO_2026.md)** para el registro completo de cambios, pasos de activación y backlog técnico.
+> **Estado actual (2026-10-07):** Todas las dependencias Python y las imágenes Docker están fijadas a versiones verificadas. La persistencia de ChromaDB fue corregida y respaldada. El archivo `.env` requiere tanto `GEMINI_API_KEY` como `WEBUI_SECRET_KEY`.
 
 ---
 
@@ -438,10 +438,11 @@ WATCHER_SCAN_ON_START=true   # al arrancar, revisa los PDF que ya están en la c
 - Para escaneos difíciles, `ingest_ocr_batch.py` sigue dando mejor OCR (400 dpi,
   limpieza de imagen); el OCR del watcher es más ligero (120 dpi).
 
-Y reinicia el backend:
+Y recrea el backend para que lea el `.env` nuevo (`docker compose restart` no vuelve a
+leer `env_file`, solo reinicia el contenedor con las variables que ya tenía):
 
 ```bash
-docker compose restart backend
+docker compose up -d backend
 ```
 
 ---
@@ -659,7 +660,6 @@ rag-reranker/
 ├── docker-compose.yml          # Orquestación de servicios
 ├── .env.example                # Plantilla de variables de entorno
 ├── .gitignore
-├── ACTUALIZACION_PROYECTO_2026.md # Registro de actualización 2026-10-07
 └── README.md
 ```
 
@@ -671,13 +671,13 @@ rag-reranker/
 Verifica que `CHROMA_HOST=chroma` en el `.env` (debe ser el nombre del servicio Docker, no `localhost`).
 
 **Error `GEMINI_API_KEY` no encontrada:**
-Asegúrate de que el archivo `.env` existe en la raíz del proyecto y contiene la variable. Reinicia el backend tras editarlo: `docker compose restart backend`.
+Asegúrate de que el archivo `.env` existe en la raíz del proyecto y contiene la variable. Tras editarlo, recrea el backend con `docker compose up -d backend`. **No basta con `docker compose restart backend`**: `restart` reinicia el mismo contenedor con las variables que ya tenía y no vuelve a leer `env_file`; `up -d` detecta el cambio y crea el contenedor de nuevo con el `.env` actual.
 
 **BM25 no disponible:**
 Ejecuta `curl -X POST http://localhost:8088/rebuild_bm25 -H "Authorization: Bearer $ADMIN_API_TOKEN"` después de cada ingesta masiva.
 
 **`/ingest` o `/rebuild_bm25` responden 404:**
-Falta `ADMIN_API_TOKEN` en el `.env`. Defínelo y reinicia el backend. Con `401`, el token enviado no coincide.
+Falta `ADMIN_API_TOKEN` en el `.env`. Defínelo y recrea el backend con `docker compose up -d backend` (`restart` no relee el `.env`). Con `401`, el token enviado no coincide.
 
 **PDF sin texto extraído:**
 Usa `--enable-ocr` en la ingesta para activar OCR con Tesseract.

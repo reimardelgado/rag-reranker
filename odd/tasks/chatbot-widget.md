@@ -27,9 +27,10 @@ Branch `feat/chatbot-widget` (from `dev` bc2b1a1). Architecture map: Engram `arc
 | T3 | S2, S10 | worker — hardening: admin auth on `/ingest`, `/rebuild_bm25`, `/retrieve_debug`, `/rerank_test`; CORS without `*`+credentials; no raw exception text in `/answer`. Risk: item 2, 3 — done, verified statically + 516 tests; chat.py leak fixed | 51749df, 9f98a83 |
 | T4 | S2, S6, S11, S12 | done — worker, verify PASS (A1/A2 fixed in 57ca0e8) — sites + site keys + origin allowlist + rate limit + `/widget/v1` chat SSE (text only, S8) | ca0a33b, 57ca0e8 |
 | T5 | S1, S2, S4, S11, S12 | done (visual check deferred to T8) — widget loader + iframe chat app (Preact + TS), three token presets, default ceramica, built to .impeccable/mocks/decision/model-pick.html | 12fb8eb |
-| T6 | S3, S6, S7, S11, S12 | pending — admin API + local login + admin panel (features, sites, snippet, content, audit) | — |
-| T7 | S5, S9 | pending — `docs/widget/` integrator docs (Spanish), demo page, compose service | — |
-| T8 | S4 | pending — impeccable critique/audit/harden/polish pass | — |
+| T6 | S3, S6, S7, S11, S12 | done — T6a backend (verify PASS) + T6b panel workbench — admin API + local login + admin panel (features, sites, snippet, content, audit) | 7bff971, b9c91fb |
+| T7 | S5, S9 | done — `docs/widget/` integrator docs (Spanish), demo page, compose service | 70c0ac1 |
+| T8 | S4 | done — T8a gap fixes (verify PASS) + T8b impeccable finish review (degraded inline; fix → ship) + DESIGN.md | 49203ea, a35dadf, 1a80c68 |
+| T9 | S1, S2, S12 | done — polish: styled unavailable page, friendly HTML 429 on /frame, AA gate only for changed theme | 6ba168c |
 
 ## Log
 
@@ -45,3 +46,10 @@ Branch `feat/chatbot-widget` (from `dev` bc2b1a1). Architecture map: Engram `arc
 - **L9** (verify T4): PASS; A1 provider text in mid-stream SSE error and A2 stored origins not revalidated for CSP fixed (57ca0e8, RED observed). Open advisories: A3 rate-limit LRU flush with many IPs, /frame and /assets not rate limited; A4 Windows case-insensitive asset names (harmless). T5 widget: 52 vitest tests, loader 3.51 kB gz, served at /widget/v1/assets/widget.js; visual render not yet checked.
 - **L10** (user, impeccable admin layout round): chose "Mesa con vista previa" (workbench); brief at .impeccable/surfaces/admin.md.
 - **L11** (verify T6a, 7bff971): PASS, 922 tests; session/CSRF/origin/lockout/enumeration/cookie/upload/static/migration/`set` differential all observed. Advisories: A1 ~5 ms timing delta known vs unknown user; A2 `_safe_filename` accepts `..` (harmless); A3 docs/admin.md §6 wording on old backend vs v3 DB unconfirmed; S11/S12 via admin API covered by suite only (verifier probe did not run) — re-check in T8.
+- **L12** (T7 report): doc-vs-code gaps → T8a: /frame 404 shows raw JSON; page mode only a link; no SPA pruning; Guardar enabled with AA failures; preview console noise; README restart vs up -d; broken README link; Dockerfile lacks --proxy-headers; /frame and /assets not rate limited (A3).
+- **L13** (verify T8a, 49203ea + a35dadf): PASS; 928 backend, 18 loader tests; Dockerfile CMD exercised in a real container (exec PID1, safe expansion); fresh `docker build` not run (base image needs network). Advisories: A1 429 on /frame is JSON; A2 AA gate blocks unrelated saves if stored theme fails; A3 mount() accepts any unseen */widget.js script; A4 mixed loader versions.
+- **L14** (T8b): degraded inline finish review → fix (8 material fixes) → ship at scope; DESIGN.md + .impeccable/design.json written; widget 83, admin 40 tests; loader 4.15 kB gz. Open: unavailable page is a plain system-font page (backend); detector advisories kept on purpose.
+- **L15** (user, after a live test against the real backend with two sites: Cerámica íbera and an institutional palette): "ya quedaron bien los 3 escenarios y me parece muy bien el resultado"
+- **L16** (user): "continua con lo que sigue" → T9 minor pending items + PR plan (no push without explicit permission).
+- **L17** (T9): styled unavailable page, HTML 429 on /frame with Retry-After, AA gate only when the theme is dirty plus a stored-failure notice; backend 932, admin 44 tests.
+- **L18** (user chose "7 PRs encadenados"): published stacked on `dev`: #15 settings-security, #16 widget-api, #17 widget, #18 admin-api, #19 admin-ui, #20 docs-delivery, #21 final (feat/chatbot-widget). No CI configured on the repo.
