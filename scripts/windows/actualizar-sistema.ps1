@@ -166,7 +166,7 @@ if (-not $SinPrecalentar) {
 try {
     $bm25 = Invoke-RestMethod -Uri "$backend/bm25_status" -TimeoutSec 10 -ErrorAction Stop
     if ($bm25.ready) { Write-Ok "Índice BM25 listo ($($bm25.docs_indexed) fragmentos)" }
-    else { Write-Aviso "BM25 aún no está listo: se construye en segundo plano (o POST $backend/rebuild_bm25)." }
+    else { Write-Aviso "BM25 aún no está listo: se construye en segundo plano (o POST $backend/rebuild_bm25 con la cabecera 'Authorization: Bearer <ADMIN_API_TOKEN>')." }
 } catch { Write-Aviso "No se pudo consultar /bm25_status." }
 
 # ---------------------------------------------------------------- 5. ComfyUI

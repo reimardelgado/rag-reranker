@@ -84,6 +84,15 @@ DEFAULT_GEMINI_MODEL=gemini-3.8-flash
 
 # Watcher automático (activar si se quiere ingesta automática al añadir PDFs)
 ENABLE_WATCHER=false
+
+# Token de administración para /ingest, /rebuild_bm25, /retrieve_debug y /rerank_test.
+# Sin él esos endpoints responden 404. Genera uno largo y aleatorio, por ejemplo:
+#   python -c "import secrets; print(secrets.token_urlsafe(32))"
+ADMIN_API_TOKEN=
+
+# Orígenes permitidos para llamar al backend desde un navegador (CORS), separados por comas.
+# Vacío (defecto): ningún origen externo. Open WebUI llama de servidor a servidor y no lo necesita.
+CORS_ALLOW_ORIGINS=
 ```
 
 > **Importante:** el archivo `.env` está en `.gitignore` y nunca debe subirse al repositorio.
@@ -400,6 +409,8 @@ WATCHER_SCAN_ON_START=true   # al arrancar, revisa los PDF que ya están en la c
 - **Por qué sondeo:** los archivos copiados desde el host Windows a un bind mount no
   generan eventos inotify dentro del contenedor, así que el observador nativo no los ve.
   `WATCHER_POLLING=false` solo sirve en Linux nativo.
+- **Token obligatorio:** el watcher envía `ADMIN_API_TOKEN` al llamar a `/ingest`. Si no
+  está definido, avisa al arrancar y el backend rechaza sus ingestas.
 - **Sin duplicados:** `/ingest` omite un PDF si ya hay fragmentos con el mismo nombre
   (`source`, compatible con `ingest_ocr_batch.py`) o con la misma huella SHA-256 del
   contenido. Para reemplazar un documento, envía `force=true`. Los IDs de los
@@ -440,10 +451,12 @@ Listar todas las fuentes:
 docker exec -it rag-backend python list_sources.py
 ```
 
-Reconstruir índice BM25 tras ingestar nuevos documentos:
+Reconstruir índice BM25 tras ingestar nuevos documentos (requiere `ADMIN_API_TOKEN`,
+ver [sección 10](#10-endpoints-principales-del-backend)):
 
 ```bash
-curl -X POST http://localhost:8088/rebuild_bm25
+curl -X POST http://localhost:8088/rebuild_bm25 \
+  -H "Authorization: Bearer $ADMIN_API_TOKEN"
 ```
 
 ---
@@ -477,13 +490,61 @@ curl -X POST http://localhost:8088/retrieve_hybrid \
 | Método | Endpoint | Descripción |
 |--------|----------|-------------|
 | GET | `/health` | Estado del servicio |
-| POST | `/ingest` | Subir e ingestar un PDF (omite duplicados; `ocr`, `force`) |
+| POST | `/ingest` | Subir e ingestar un PDF (omite duplicados; `ocr`, `force`). 🔒 Admin |
 | POST | `/retrieve` | Recuperación densa (ChromaDB) |
 | POST | `/retrieve_lexical` | Recuperación léxica (BM25) |
 | POST | `/retrieve_hybrid` | Recuperación híbrida (RRF + reranker) |
 | POST | `/answer` | RAG completo con Gemini |
-| POST | `/rebuild_bm25` | Reconstruir índice BM25 |
+| POST | `/rebuild_bm25` | Reconstruir índice BM25. 🔒 Admin |
+| POST | `/retrieve_debug` | Diagnóstico de la recuperación. 🔒 Admin |
+| POST | `/rerank_test` | Probar el reranker con bloques propios. 🔒 Admin |
 | GET | `/bm25_status` | Estado del índice BM25 |
+
+### Endpoints de mantenimiento (🔒 Admin)
+
+`/ingest`, `/rebuild_bm25`, `/retrieve_debug` y `/rerank_test` modifican el índice o
+exponen detalles internos, así que exigen el token de `ADMIN_API_TOKEN`:
+
+- **Sin `ADMIN_API_TOKEN`** (o vacío): responden `404`, como si no existieran.
+- **Token ausente o incorrecto:** `401` con la cabecera `WWW-Authenticate: Bearer`.
+  La petición se rechaza antes de tocar nada: no se ingiere ni se reconstruye el índice.
+- **Token correcto:** se envía en la cabecera `Authorization: Bearer <token>`.
+
+```bash
+curl -X POST http://localhost:8088/ingest \
+  -H "Authorization: Bearer $ADMIN_API_TOKEN" \
+  -F "file=@backend/docs/mi_documento.pdf" -F "ocr=true"
+```
+
+En PowerShell:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8088/rebuild_bm25 `
+  -Headers @{ Authorization = "Bearer $env:ADMIN_API_TOKEN" }
+```
+
+En Swagger (`http://localhost:8088/docs`), pulsa **Authorize** y pega el token
+(sin la palabra `Bearer`). El watcher integrado (`ENABLE_WATCHER=true`) y
+`watch_and_ingest.py` leen `ADMIN_API_TOKEN` del entorno y lo envían solos.
+
+### CORS (llamadas desde el navegador)
+
+`CORS_ALLOW_ORIGINS` es una lista de orígenes separados por comas:
+
+| Valor | Efecto |
+|-------|--------|
+| vacío o sin definir (defecto) | Ningún origen externo puede llamar al backend desde un navegador. Open WebUI no se ve afectado (llama de servidor a servidor). |
+| `https://portal.ejemplo.com,https://otro.ejemplo.com` | Solo esos orígenes, con credenciales (cookies) permitidas. |
+| `*` | Cualquier origen, **sin** credenciales. El backend avisa en el log; no lo uses en producción. |
+
+`*` nunca se combina con credenciales.
+
+### Errores
+
+Si el LLM falla, `/answer` responde `502` con un mensaje genérico en español y un
+`error_id` (igual que los `500` de `/rebuild_bm25` y `/rerank_test`). El detalle
+del error no se envía al cliente: búscalo en el log del backend por ese `error_id`
+(`docker compose logs backend | grep <error_id>`).
 
 Las fuentes al final de cada respuesta se muestran según `CHAT_SOURCES_DISPLAY`:
 `hidden` (no se muestran, defecto), `list` (visibles) o `collapsed` (desplegable).
@@ -580,7 +641,10 @@ Verifica que `CHROMA_HOST=chroma` en el `.env` (debe ser el nombre del servicio 
 Asegúrate de que el archivo `.env` existe en la raíz del proyecto y contiene la variable. Reinicia el backend tras editarlo: `docker compose restart backend`.
 
 **BM25 no disponible:**
-Ejecuta `curl -X POST http://localhost:8088/rebuild_bm25` después de cada ingesta masiva.
+Ejecuta `curl -X POST http://localhost:8088/rebuild_bm25 -H "Authorization: Bearer $ADMIN_API_TOKEN"` después de cada ingesta masiva.
+
+**`/ingest` o `/rebuild_bm25` responden 404:**
+Falta `ADMIN_API_TOKEN` en el `.env`. Defínelo y reinicia el backend. Con `401`, el token enviado no coincide.
 
 **PDF sin texto extraído:**
 Usa `--enable-ocr` en la ingesta para activar OCR con Tesseract.

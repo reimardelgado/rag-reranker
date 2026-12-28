@@ -7,6 +7,9 @@ sistema de archivos a cambio de revisar la carpeta cada pocos segundos.
 
 La deduplicación vive en /ingest (por nombre y por huella), así que el
 escaneo inicial y las copias repetidas no duplican fragmentos.
+
+/ingest exige ``Authorization: Bearer <ADMIN_API_TOKEN>``; sin token el
+backend rechaza la ingesta (404) y el watcher lo avisa al arrancar.
 """
 import logging
 import os
@@ -38,6 +41,10 @@ STABLE_CHECKS = 3          # tamaños iguales seguidos para dar la copia por ter
 STABLE_INTERVAL = 2.0      # segundos entre comprobaciones
 STABLE_TIMEOUT = 600.0     # una copia de más de 10 min se da por fallida
 INGEST_TIMEOUT = 1800      # OCR de un PDF grande puede tardar
+
+
+def _admin_token() -> str:
+    return (os.getenv("ADMIN_API_TOKEN") or "").strip()
 
 
 def is_pdf(path: str) -> bool:
@@ -102,12 +109,17 @@ class DocHandler(FileSystemEventHandler):
                 return None
             name = os.path.basename(path)
             logger.info("[WATCHER] Ingiriendo %s (ocr=%s)", name, self._ocr)
+            extra = {}
+            token = _admin_token()
+            if token:
+                extra["headers"] = {"Authorization": f"Bearer {token}"}
             with open(path, "rb") as f:
                 resp = self._post(
                     INGEST_ENDPOINT,
                     files={"file": (name, f, "application/pdf")},
                     data={"ocr": str(self._ocr).lower()},
                     timeout=INGEST_TIMEOUT,
+                    **extra,
                 )
             if resp.status_code != 200:
                 logger.error("[WATCHER] %s falló: HTTP %s %s",
@@ -154,6 +166,11 @@ def wait_for_backend(get: Callable = requests.get, attempts: int = 60,
 
 
 def start_watcher():
+    if not _admin_token():
+        logger.warning(
+            "[WATCHER] ADMIN_API_TOKEN no está definido: el backend rechazará "
+            "la ingesta del watcher (/ingest responde 404). Defínelo en .env."
+        )
     handler = DocHandler()
     observer = (PollingObserver(timeout=POLL_INTERVAL) if USE_POLLING else Observer())
     observer.schedule(handler, DOCS_DIR, recursive=False)

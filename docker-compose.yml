@@ -42,8 +42,12 @@ services:
       - GROUNDED_IMAGE_TRUSTED_BOUNDARY=${GROUNDED_IMAGE_TRUSTED_BOUNDARY:-false}
       - GROUNDED_IMAGE_PROVENANCE_ENABLED=${GROUNDED_IMAGE_PROVENANCE_ENABLED:-false}
       - GROUNDED_IMAGE_REPLICA_COUNT=1
+      # Ajustes gestionados por el administrador (p. ej. el interruptor de la
+      # búsqueda web). Persisten en ./backend_data (ver docs/web-search-gate.md).
+      - SETTINGS_DB_PATH=/app/data/settings.db
     volumes:
       - ./backend/docs:/app/docs
+      - ./backend_data:/app/data
     depends_on:
       - chroma
       - ollama

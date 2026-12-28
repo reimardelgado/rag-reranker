@@ -292,6 +292,108 @@ def test_admin_requires_valid_token_and_switches_mode():
     assert client.post("/admin/web-search", headers=auth, json={"mode": "nunca"}).status_code == 422
 
 
+# ---------- persistencia del interruptor ----------
+
+STATUS_KEYS = {"modo", "sombra", "proveedor", "presupuesto", "disyuntor", "cache_entradas", "contadores"}
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+def persistent_client(tmp_path, env=None, db="settings.db"):
+    """A fresh app over the given settings DB: calling it twice simulates a restart."""
+    environ = {
+        "WEB_SEARCH_GATE_SHADOW": "false",
+        "WEB_SEARCH_PROVIDER": "fake",
+        "WEB_SEARCH_ADMIN_TOKEN": TOKEN,
+        "SETTINGS_DB_PATH": str(tmp_path / db),
+        **(env or {}),
+    }
+    svc = ws.build_service(environ, LOGGER)
+    app = FastAPI()
+    app.include_router(ws.create_admin_router(svc))
+    return TestClient(app), svc
+
+
+def test_switch_survives_restart(tmp_path):
+    from backend import settings_store as ss
+
+    client, svc = persistent_client(tmp_path)
+    changed = client.post("/admin/web-search", headers=AUTH, json={"mode": "off", "shadow": True})
+    assert changed.status_code == 200
+    body = changed.json()
+    assert set(body) == STATUS_KEYS
+    assert (body["modo"], body["sombra"]) == ("off", True)
+
+    restarted, again = persistent_client(tmp_path)
+    assert (again.mode, again.shadow) == (WebSearchMode.OFF, True)
+    status = restarted.get("/admin/web-search", headers=AUTH).json()
+    assert (status["modo"], status["sombra"]) == ("off", True)
+
+    audit = ss.SettingsStore(str(tmp_path / "settings.db")).list_audit(10)
+    assert {(row["key"], row["new_value"], row["actor"]) for row in audit} == {
+        ("web_search.mode", "off", "admin-token"),
+        ("web_search.shadow", True, "admin-token"),
+    }
+
+
+def test_reset_breaker_is_not_persisted(tmp_path):
+    from backend import settings_store as ss
+
+    client, svc = persistent_client(tmp_path)
+    svc.breaker.record_failure("sin saldo", 402)
+    body = client.post("/admin/web-search", headers=AUTH, json={"reset_breaker": True}).json()
+    assert set(body) == STATUS_KEYS
+    assert svc.breaker.allows()
+    assert ss.SettingsStore(str(tmp_path / "settings.db")).list_audit(10) == []
+
+
+def test_invalid_mode_persists_nothing(tmp_path):
+    from backend import settings_store as ss
+
+    client, svc = persistent_client(tmp_path)
+    assert client.post("/admin/web-search", headers=AUTH, json={"mode": "nunca", "shadow": True}).status_code == 422
+    assert svc.shadow is False
+    assert ss.SettingsStore(str(tmp_path / "settings.db")).list_audit(10) == []
+
+
+def test_env_is_used_when_db_is_empty(tmp_path):
+    _, svc = persistent_client(tmp_path, {"WEB_SEARCH_MODE": "always", "WEB_SEARCH_GATE_SHADOW": "true"})
+    assert (svc.mode, svc.shadow) == (WebSearchMode.ALWAYS, True)
+
+
+def test_db_value_overrides_env(tmp_path):
+    from backend import settings_store as ss
+
+    s = ss.SettingsStore(str(tmp_path / "settings.db"))
+    s.set("web_search.mode", "off", actor="admin-token")
+    s.set("web_search.shadow", False, actor="admin-token")
+    _, svc = persistent_client(tmp_path, {"WEB_SEARCH_MODE": "always", "WEB_SEARCH_GATE_SHADOW": "true"})
+    assert (svc.mode, svc.shadow) == (WebSearchMode.OFF, False)
+
+
+def test_partial_db_keeps_env_for_the_other_setting(tmp_path):
+    from backend import settings_store as ss
+
+    ss.SettingsStore(str(tmp_path / "settings.db")).set("web_search.shadow", True, actor="admin-token")
+    _, svc = persistent_client(tmp_path, {"WEB_SEARCH_MODE": "off"})
+    assert (svc.mode, svc.shadow) == (WebSearchMode.OFF, True)
+
+
+def test_unopenable_db_falls_back_to_env_and_runtime_only(tmp_path, caplog):
+    blocker = tmp_path / "archivo"
+    blocker.write_text("x")
+    with caplog.at_level(logging.WARNING, logger=LOGGER.name):
+        client, svc = persistent_client(tmp_path, {"WEB_SEARCH_MODE": "always"}, db="archivo/settings.db")
+    assert "settings" in caplog.text.lower()
+    assert (svc.mode, svc.shadow) == (WebSearchMode.ALWAYS, False)
+    body = client.post("/admin/web-search", headers=AUTH, json={"mode": "off"}).json()
+    assert body["modo"] == "off" and body["persistido"] is False
+    assert STATUS_KEYS <= set(body)
+    assert svc.mode is WebSearchMode.OFF
+    # Nothing persisted: a restart goes back to the environment.
+    _, again = persistent_client(tmp_path, {"WEB_SEARCH_MODE": "always"}, db="archivo/settings.db")
+    assert again.mode is WebSearchMode.ALWAYS
+
+
 # ---------- ruta de chat ----------
 
 def chat_client(env, scored, sources_display="list"):
